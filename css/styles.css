@@ -161,7 +161,14 @@ a.li:hover{transform:translateX(3px);border-color:var(--p300)}
 .lesson:hover{border-color:var(--p300)}.lesson.active{background:var(--p50);border-color:var(--p500)}.lesson.done .ico-box{background:#dcfce7;color:var(--ok)}
 .lesson .ico-box{width:36px;height:36px;border-radius:10px;background:var(--p100);color:var(--p600);display:grid;place-items:center;flex:none}
 .two-col{display:grid;gap:1rem;grid-template-columns:1fr}
-@media(min-width:900px){.two-col.side{grid-template-columns:2fr 1fr}.two-col.half{grid-template-columns:1fr 1fr}}
+@media(min-width:900px){
+  .two-col.split{
+    grid-template-columns:2fr 1fr
+  }
+  .two-col.half{
+    grid-template-columns:1fr 1fr
+  }
+}
 
 /* ---------- exam ---------- */
 .exam-bar{position:sticky;top:58px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 1rem;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);margin-bottom:1rem}
