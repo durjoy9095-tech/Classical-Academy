@@ -203,9 +203,11 @@ td .btn+.btn{margin-left:.3rem}
 
 /* ---------- admin ---------- */
 .shell.admin{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
-.side{background:var(--p900);color:#e9ddff;padding:1rem;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;gap:1rem}
+.side{background:var(--p900);color:#e9ddff;padding:1rem;position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;gap:.6rem}
 .side .brand{color:#fff;padding:.3rem}.side .logo-mark{background:#fff;color:var(--p700)}
-.side nav{display:grid;gap:3px;flex:1;align-content:start}
+.side nav{display:grid;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain}
+.side-foot{flex-shrink:0}
+@media(max-height:900px){.side nav a{padding:.45rem .8rem}}
 .side nav a,.side-foot a,.side-foot button{display:flex;align-items:center;gap:.7rem;padding:.6rem .8rem;border-radius:12px;color:#d6c4ff;font-weight:500;transition:background .2s,color .2s}
 .side nav a:hover,.side-foot a:hover,.side-foot button:hover{background:rgba(255,255,255,.08);color:#fff}
 .side nav a.active{background:var(--p600);color:#fff}
