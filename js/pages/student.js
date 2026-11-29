@@ -172,7 +172,7 @@ export async function course({ root, params, stale }) {
     const pct = lessons.length ? Math.round((lessons.filter((l) => done.has(l.id)).length / lessons.length) * 100) : 0;
     put(root, html`
       ${backLink('/courses')}
-      <div class="two-col side">
+      <div class="two-col split">
         <div>
           ${enrolled || active?.is_preview ? playerBlock(active, done) : html`<div class="thumb card" style="aspect-ratio:16/9;border-radius:var(--r)">${safeUrl(c.thumbnail_url) ? html`<img src="${safeUrl(c.thumbnail_url)}" alt="">` : icon('courses', 60)}</div>`}
           <div class="card pad mt">
@@ -326,7 +326,7 @@ export async function cart({ root }) {
   const numbers = [['bkash', pay.bkash], ['nagad', pay.nagad], ['rocket', pay.rocket]].filter(([, v]) => v);
   put(root, html`${backLink('/store', 'স্টোরে ফিরুন')}<h2>আমার কার্ট</h2>
     ${rows.length ? html`
-    <div class="two-col side"><div class="list">
+    <div class="two-col split"><div class="list">
       ${rows.map((i) => html`<div class="li">${thumb(i.product.image_url, 'store', '')}
         <div class="grow"><h4>${i.product.title}</h4><p class="muted small">${PRODUCT_KINDS[i.product.kind]} · ${money(i.product.price)}</p></div>
         ${i.product.kind === 'course' ? '' : html`<input type="number" min="1" max="20" value="${i.qty}" data-qty="${i.product.id}" style="width:64px" aria-label="পরিমাণ">`}
