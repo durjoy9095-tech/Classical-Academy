@@ -5,8 +5,8 @@
 //   SUPABASE_ANON_KEY -> "anon public" key   (safe for the browser)
 // NEVER paste the "service_role" key here.
 // =====================================================================
-export const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-export const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+export const SUPABASE_URL = 'https://wjkajjwcohtgrzpfmoxy.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_666r1_whv2lUoP_bM3FBMA_sKIuH2Lo';
 
 // Show the "Continue with Google" button (enable the Google provider in Supabase first).
 export const ENABLE_GOOGLE = true;
