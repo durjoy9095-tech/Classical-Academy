@@ -11,8 +11,7 @@ import { bioSupported, bioEnabled, bioEnable, bioDisable } from '../biometric.js
 const sub = (title, back = '/profile') => html`${backLink(back)}<h2 class="mb">${title}</h2>`;
 
 // ------------------------------------------------------------------ main profile page
-export async function profile({ root }) {
-  const p = state.profile;
+yy  const p = state.profile;
   const items = [
     ['/profile/edit', 'edit', 'প্রোফাইল সম্পাদনা'], ['/profile/security', 'lock', 'পাসওয়ার্ড ও নিরাপত্তা'], ['/profile/bookmarks', 'bookmark', 'আমার বুকমার্ক'],
     ['/profile/devices', 'device', 'আমার ডিভাইস'], ['/profile/activity', 'activity', 'আমার কার্যকলাপ'], ['/profile/orders', 'receipt', 'অর্ডার ইতিহাস'],
@@ -253,7 +252,7 @@ export function security({ root }) {
       const code = enDigits(v.code).replace(/\D/g, '');
       const btn = $('button[type="submit"]', form);
 
-      if (!/^\d{6}$/.test(code)) {
+      if (!/^\d{8}$/.test(code)) {
         return toast('সঠিক ৬ সংখ্যার OTP কোড লিখুন।', 'err');
       }
 
