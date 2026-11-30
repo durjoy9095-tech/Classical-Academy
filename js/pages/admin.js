@@ -253,7 +253,8 @@ async function gradeModal(a, done) {
   openModal(html`<h3>${a.student?.full_name} — ${a.exam?.title}</h3>
     ${qs.map((q, i) => html`<div class="q-edit"><b>${bn(i + 1)}. ${q.body}</b> <span class="badge">${num(q.marks)}</span>
       ${q.kind === 'mcq' ? html`<p class="small ${a.answers?.[q.id] === q.correct_index ? '' : 'muted'}">উত্তর: ${a.answers?.[q.id] != null ? q.options?.[a.answers[q.id]] : '—'} ${a.answers?.[q.id] === q.correct_index ? '✓' : ''}</p>`
-        : html`<div class="alert info" style="white-space:pre-line;margin:.5rem 0 0">${a.answers?.[q.id] || 'উত্তর দেয়নি'}</div>`}</div>`)}
+                : html`<div class="alert info" style="white-space:pre-line;margin:.5rem 0 0">${a.answers?.[q.id] || ((a.answers?.['img:' + q.id] || []).length ? '(লিখিত উত্তর নেই — ছবি দেখুন)' : 'উত্তর দেয়নি')}</div>
+          <div class="row gap wrap mt" data-gimgs="${q.id}"></div>`}</div>`)}
     <form id="g"><div class="field"><label>লিখিত অংশের প্রাপ্ত নম্বর (সর্বোচ্চ ${num(max)})</label><input type="number" name="s" min="0" max="${max}" step="any" value="${a.written_score ?? ''}" required></div>
       <div class="row end gap"><button type="button" class="btn ghost" data-close>বন্ধ</button><button class="btn primary" type="submit">নম্বর সংরক্ষণ</button></div></form>`, { wide: true, onMount: (m, close) => {
     $('#g', m).addEventListener('submit', async (e) => {
@@ -262,7 +263,18 @@ async function gradeModal(a, done) {
       const { error } = await sb.from('exam_attempts').update({ written_score: s, status: 'graded' }).eq('id', a.id);
       if (error) return toast(errMsg(error), 'err'); toast('নম্বর সংরক্ষিত হয়েছে।'); close(); done();
     });
-  } });
+    } });
+  // handwritten answer photos (only paths inside this student's own folder are trusted)
+  setTimeout(async () => {
+    for (const q of written) {
+      const box = document.querySelector(`[data-gimgs="${q.id}"]`); if (!box) continue;
+      for (const path of (a.answers?.['img:' + q.id] || []).filter((x) => typeof x === 'string' && x.startsWith(a.user_id + '/'))) {
+        const { data } = await sb.storage.from('doubt-images').createSignedUrl(path, 3600); if (!data?.signedUrl) continue;
+        const l = document.createElement('a'); l.href = data.signedUrl; l.target = '_blank'; l.rel = 'noopener';
+        l.innerHTML = '<img alt="শিক্ষার্থীর উত্তরের ছবি" style="width:140px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">'; l.firstChild.src = data.signedUrl; box.append(l);
+      }
+    }
+  }, 50);
 }
 
 // ------------------------------------------------------------------ library books / store products
