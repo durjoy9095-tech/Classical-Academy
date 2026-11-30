@@ -206,7 +206,7 @@ export async function questionsPage({ root, params }) {
     fields: [{ name: 'kind', label: 'ধরন', type: 'select', options: [{ v: 'mcq', l: 'এমসিকিউ' }, { v: 'written', l: 'লিখিত' }], default: 'mcq', required: true },
       { name: 'marks', label: 'নম্বর', type: 'number', min: 0, default: 1, required: true }, { name: 'position', label: 'ক্রম', type: 'number', step: 1, default: 1 },
       { name: 'body', label: 'প্রশ্ন', type: 'textarea', required: true },
-      { name: 'options', label: 'অপশন (এমসিকিউ) — প্রতি লাইনে একটি', type: 'lines', hint: 'কমপক্ষে ২টি অপশন দিন' },
+      { name: 'options', label: 'অপশন (এমসিকিউ) — প্রতি লাইনে একটি', type: 'lines', hint: 'কমপক্ষে ২টি অপশন দিন', showWhen: { field: 'kind', equals: 'mcq' } },
       { name: 'correct_index', label: 'সঠিক উত্তরের নম্বর (এমসিকিউ)', type: 'number', step: 1, min: 1, hint: 'যেমন: দ্বিতীয় অপশন সঠিক হলে ২ লিখুন', toForm: (v) => v == null ? '' : v + 1, fromForm: (v) => v == null ? null : Number(v) - 1 }],
     defaults: () => ({ exam_id: ex.id }),
     validate: (p) => {
