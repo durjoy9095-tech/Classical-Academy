@@ -248,9 +248,9 @@ function verifyScreen(root, email) {
 
 // ------------------------------------------------------------------ forgot / reset
 export function forgot({ root }) {
-  put(root, authShell('পাসওয়ার্ড রিসেট', 'ইমেইলে রিসেট লিঙ্ক পাঠানো হবে', html`
+  put(root, authShell('পাসওয়ার্ড রিসেট', 'ইমেইলে ৬ সংখ্যার কোড পাঠানো হবে', html`
     <form id="f" novalidate><div class="field"><label for="email">ইমেইল</label><input id="email" name="email" type="email" required autocomplete="email"></div>
-    <button class="btn primary block" type="submit">রিসেট লিঙ্ক পাঠান</button></form>
+    <button class="btn primary block" type="submit">কোড পাঠান</button></form>
     <p class="center mt"><a href="#/login">← লগইনে ফিরে যান</a></p>`));
   const f = $('#f', root);
   f.addEventListener('submit', async (e) => {
@@ -261,7 +261,7 @@ export function forgot({ root }) {
     btnBusy(btn, false);
     if (error) return showErr(f, errMsg(error));
     const box = document.createElement('div'); f.replaceWith(box);
-    put(box, html`<div class="alert ok">যদি এই ইমেইলে অ্যাকাউন্ট থাকে, রিসেট লিঙ্ক পাঠানো হয়েছে। ইনবক্স দেখুন।</div>
+    put(box, html`<div class="alert ok">যদি এই ইমেইলে অ্যাকাউন্ট থাকে, রিসেট কোড পাঠানো হয়েছে। ইনবক্স দেখুন।</div>
       <p class="muted small">ইমেইলে ৬ সংখ্যার কোড থাকলে নিচে দিয়ে নতুন পাসওয়ার্ড সেট করতে পারেন:</p>
       <form id="cf" novalidate><div class="field"><label>ইমেইলের কোড</label><input name="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code"></div>${pwField('password', 'নতুন পাসওয়ার্ড', 'new-password')}
       <button class="btn soft block" type="submit">কোড দিয়ে পাসওয়ার্ড বদলান</button></form>`);
