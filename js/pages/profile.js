@@ -82,37 +82,263 @@ export function editProfile({ root }) {
   });
 }
 
-// ------------------------------------------------------------------ security
+
+// ------------------------------------------------------------------
+// security: Email OTP দিয়ে পাসওয়ার্ড পরিবর্তন
 export function security({ root }) {
   const p = state.profile;
-  put(root, html`${sub('পাসওয়ার্ড ও নিরাপত্তা')}
-    <form id="f" class="card pad" novalidate><h3>পাসওয়ার্ড পরিবর্তন</h3>
-      <div class="field"><label>বর্তমান পাসওয়ার্ড</label><input type="password" name="old" autocomplete="current-password" required></div>
-      <div class="field"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label><input type="password" name="pw" autocomplete="new-password" minlength="8" required></div>
-      <div class="field"><label>নতুন পাসওয়ার্ড নিশ্চিত করুন</label><input type="password" name="pw2" autocomplete="new-password" required></div>
-      <button class="btn primary" type="submit">পাসওয়ার্ড বদলান</button></form>
-    <div class="card pad mt"><h3>অ্যাকাউন্ট তথ্য</h3><p class="muted">ইমেইল: ${p.email}</p>
-      <p class="muted">সর্বশেষ লগইন: ${fmtDT(state.session?.user?.last_sign_in_at)}</p>
-      <button class="btn ghost" id="others">অন্য সব ডিভাইস থেকে লগআউট করুন</button></div>`);
-  $('#f', root).addEventListener('submit', async (e) => {
-    e.preventDefault(); const v = formObj(e.target); const btn = $('button', e.target);
-    if (v.pw.length < 8) return toast('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।', 'err');
-    if (v.pw !== v.pw2) return toast('নতুন পাসওয়ার্ড দুটি মিলছে না।', 'err');
-    btnBusy(btn, true, ' অপেক্ষা করুন…');
-    const chk = await sb.auth.signInWithPassword({ email: p.email, password: v.old });
-    if (chk.error) { btnBusy(btn, false); return toast('বর্তমান পাসওয়ার্ড সঠিক নয়।', 'err'); }
-    const { error } = await sb.auth.updateUser({ password: v.pw });
-    btnBusy(btn, false);
-    if (error) return toast(errMsg(error), 'err');
-    logActivity('password_change'); toast('পাসওয়ার্ড পরিবর্তন হয়েছে।'); e.target.reset();
-  });
-  $('#others', root).addEventListener('click', async () => {
-    const { error } = await sb.auth.signOut({ scope: 'others' });
-    if (error) return toast(errMsg(error), 'err');
-    await sb.from('devices').delete().eq('user_id', uid()).neq('device_id', deviceId());
-    toast('অন্য সব ডিভাইস থেকে লগআউট হয়েছে।');
-  });
+
+  if (!p?.email) {
+    put(root, html`
+      ${sub('পাসওয়ার্ড ও নিরাপত্তা')}
+      <div class="card pad">
+        <p>আপনার অ্যাকাউন্টে কোনো ইমেইল পাওয়া যায়নি।</p>
+      </div>
+    `);
+    return;
+  }
+
+  let stage = 'send';
+
+  function accountInfo() {
+    return html`
+      <div class="card pad mt">
+        <h3>অ্যাকাউন্ট তথ্য</h3>
+        <p class="muted">ইমেইল: ${p.email}</p>
+        <p class="muted">
+          সর্বশেষ লগইন:
+          ${fmtDT(state.session?.user?.last_sign_in_at)}
+        </p>
+        <button class="btn ghost" id="others">
+          অন্য সব ডিভাইস থেকে লগআউট করুন
+        </button>
+      </div>
+    `;
+  }
+
+  function render() {
+    put(root, html`
+      ${sub('পাসওয়ার্ড ও নিরাপত্তা')}
+
+      <div class="card pad">
+        <h3>পাসওয়ার্ড পরিবর্তন</h3>
+
+        ${stage === 'send' ? html`
+          <p class="muted">
+            আপনার অ্যাকাউন্টের ইমেইলে একটি ৬ সংখ্যার
+            ভেরিফিকেশন কোড পাঠানো হবে।
+          </p>
+
+          <p><b>ইমেইল:</b> ${p.email}</p>
+
+          <button class="btn primary block" id="sendCode">
+            OTP পাঠান
+          </button>
+        ` : ''}
+
+        ${stage === 'otp' ? html`
+          <p class="muted">
+            ${p.email} ঠিকানায় পাঠানো ৬ সংখ্যার কোডটি লিখুন।
+          </p>
+
+          <form id="otpForm" novalidate>
+            <div class="field">
+              <label>৬ সংখ্যার OTP কোড</label>
+              <input
+                name="code"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                autocomplete="one-time-code"
+                placeholder="৬ সংখ্যার কোড লিখুন"
+                required
+              >
+            </div>
+
+            <button class="btn primary block" type="submit">
+              কোড যাচাই করুন
+            </button>
+
+            <button class="btn ghost block mt" type="button" id="resendCode">
+              আবার কোড পাঠান
+            </button>
+          </form>
+        ` : ''}
+
+        ${stage === 'new' ? html`
+          <p class="muted">
+            আপনার ইমেইল যাচাই হয়েছে। এখন নতুন পাসওয়ার্ড দিন।
+          </p>
+
+          <form id="newPasswordForm" novalidate>
+            <div class="field">
+              <label>নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</label>
+              <input
+                type="password"
+                name="pw"
+                autocomplete="new-password"
+                minlength="8"
+                required
+              >
+            </div>
+
+            <div class="field">
+              <label>নতুন পাসওয়ার্ড নিশ্চিত করুন</label>
+              <input
+                type="password"
+                name="pw2"
+                autocomplete="new-password"
+                required
+              >
+            </div>
+
+            <button class="btn primary block" type="submit">
+              নতুন পাসওয়ার্ড সংরক্ষণ করুন
+            </button>
+          </form>
+        ` : ''}
+      </div>
+
+      ${accountInfo()}
+    `);
+
+    wireOthers();
+    wireStage();
+  }
+
+  // OTP পাঠানো এবং পুনরায় পাঠানো
+  async function sendCode(btn) {
+    if (btn) btnBusy(btn, true, ' কোড পাঠানো হচ্ছে…');
+
+    try {
+      const { error } = await sb.auth.resetPasswordForEmail(
+        p.email,
+        {
+          redirectTo: location.origin + location.pathname
+        }
+      );
+
+      if (error) throw error;
+
+      stage = 'otp';
+      render();
+      toast('আপনার ইমেইলে OTP পাঠানো হয়েছে।');
+    } catch (err) {
+      if (btn) btnBusy(btn, false);
+      toast(errMsg(err), 'err');
+    }
+  }
+
+  // প্রতিটি ধাপের বাটন সংযুক্ত করা
+  function wireStage() {
+    $('#sendCode', root)?.addEventListener('click', (e) => {
+      sendCode(e.currentTarget);
+    });
+
+    $('#resendCode', root)?.addEventListener('click', (e) => {
+      sendCode(e.currentTarget);
+    });
+
+    $('#otpForm', root)?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const form = e.currentTarget;
+      const v = formObj(form);
+      const code = enDigits(v.code).replace(/\D/g, '');
+      const btn = $('button[type="submit"]', form);
+
+      if (!/^\d{6}$/.test(code)) {
+        return toast('সঠিক ৬ সংখ্যার OTP কোড লিখুন।', 'err');
+      }
+
+      btnBusy(btn, true, ' যাচাই হচ্ছে…');
+
+      try {
+        const { error } = await sb.auth.verifyOtp({
+          email: p.email,
+          token: code,
+          type: 'recovery'
+        });
+
+        if (error) throw error;
+
+        stage = 'new';
+        render();
+        toast('ইমেইল যাচাই সফল হয়েছে।');
+      } catch (err) {
+        btnBusy(btn, false);
+        toast(errMsg(err), 'err');
+      }
+    });
+
+    $('#newPasswordForm', root)?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const form = e.currentTarget;
+      const v = formObj(form);
+      const btn = $('button[type="submit"]', form);
+
+      if (!v.pw || v.pw.length < 8) {
+        return toast('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।', 'err');
+      }
+
+      if (v.pw !== v.pw2) {
+        return toast('নতুন পাসওয়ার্ড দুটি মিলছে না।', 'err');
+      }
+
+      btnBusy(btn, true, ' সংরক্ষণ হচ্ছে…');
+
+      try {
+        const { error } = await sb.auth.updateUser({
+          password: v.pw
+        });
+
+        if (error) throw error;
+
+        logActivity('password_change');
+        toast('আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।');
+
+        stage = 'send';
+        render();
+      } catch (err) {
+        btnBusy(btn, false);
+        toast(errMsg(err), 'err');
+      }
+    });
+  }
+
+  // অন্য ডিভাইস থেকে লগআউট
+  function wireOthers() {
+    $('#others', root)?.addEventListener('click', async () => {
+      const yes = await confirmBox(
+        'আপনি কি অন্য সব ডিভাইস থেকে লগআউট করতে চান?',
+        { yes: 'লগআউট করুন', danger: true }
+      );
+
+      if (!yes) return;
+
+      try {
+        const { error } = await sb.auth.signOut({
+          scope: 'others'
+        });
+
+        if (error) throw error;
+
+        await sb.from('devices')
+          .delete()
+          .eq('user_id', uid())
+          .neq('device_id', deviceId());
+
+        toast('অন্য সব ডিভাইস থেকে লগআউট হয়েছে।');
+      } catch (err) {
+        toast(errMsg(err), 'err');
+      }
+    });
+  }
+
+  render();
 }
+
 
 // ------------------------------------------------------------------ bookmarks
 export async function bookmarks({ root }) {
