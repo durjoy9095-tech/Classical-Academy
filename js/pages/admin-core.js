@@ -54,7 +54,7 @@ export async function openForm(cfg, row, done) {
     wide: cfg.wide,
     onMount: (m, close) => {
       const form = $('#mf', m);
-            // conditional fields: { showWhen: { field: 'kind', equals: 'mcq' } }
+      // conditional fields: { showWhen: { field: 'kind', equals: 'mcq' } } shows the field only while the controlling input has that value
       cfg.fields.filter((f) => f.showWhen).forEach((f) => {
         const ctl = form.elements[f.showWhen.field], el = form.elements[f.name], wrap = el && el.closest('.field'); if (!ctl || !wrap) return;
         const sync = () => { wrap.hidden = ctl.value !== String(f.showWhen.equals); };
@@ -123,8 +123,8 @@ export function crudPage(cfg) {
       put($('#tbl', root), list.length ? html`<p class="muted small">${bn(list.length)} টি</p><div class="table-wrap"><table><thead><tr>${showCb ? html`<th style="width:34px"><input type="checkbox" id="all" aria-label="সব নির্বাচন"></th>` : ''}
         ${cfg.columns.map((c, i) => c.sort ? html`<th><button class="linklike" data-sort="${i}" style="font-weight:600">${c.label} ${sortCol === i ? (sortAsc ? '▲' : '▼') : '↕'}</button></th>` : html`<th>${c.label}</th>`)}<th>কাজ</th></tr></thead><tbody>
         ${slice.map((r) => html`<tr>${showCb ? html`<td><input type="checkbox" data-sel="${r[pk]}" ${selected.has(String(r[pk])) ? 'checked' : ''}></td>` : ''}${cfg.columns.map((c) => html`<td>${c.render(r)}</td>`)}<td style="white-space:nowrap">${cfg.extra ? cfg.extra(r) : ''}
-          ${cfg.canEdit?.(r) === false ? '' : html`<button class="btn soft sm" data-edit="${r[pk]}" aria-label="সম্পাদনা">${icon('edit', 15)}</button>`}
-          ${cfg.canDelete === false || cfg.canDelete?.(r) === false ? '' : html`<button class="btn danger sm" data-del="${r[pk]}" aria-label="মুছুন">${icon('trash', 15)}</button>`}</td></tr>`)}</tbody></table></div>`
+          ${(typeof cfg.canEdit === 'function' ? cfg.canEdit(r) : cfg.canEdit) === false ? '' : html`<button class="btn soft sm" data-edit="${r[pk]}" aria-label="সম্পাদনা">${icon('edit', 15)}</button>`}
+          ${(typeof cfg.canDelete === 'function' ? cfg.canDelete(r) : cfg.canDelete) === false ? '' : html`<button class="btn danger sm" data-del="${r[pk]}" aria-label="মুছুন">${icon('trash', 15)}</button>`}</td></tr>`)}</tbody></table></div>`
         : html`<div class="card">${empty('কোনো তথ্য পাওয়া যায়নি।', 'file')}</div>`);
       put($('#pager', root), pages > 1 ? html`<button class="btn ghost sm" data-pg="${page - 1}" ${page <= 1 ? 'disabled' : ''}>← আগের</button><span class="muted">পৃষ্ঠা ${bn(page)} / ${bn(pages)}</span><button class="btn ghost sm" data-pg="${page + 1}" ${page >= pages ? 'disabled' : ''}>পরের →</button>` : '');
       const bulk = $('#bulk', root); bulk.hidden = !selected.size;
