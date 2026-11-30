@@ -54,6 +54,12 @@ export async function openForm(cfg, row, done) {
     wide: cfg.wide,
     onMount: (m, close) => {
       const form = $('#mf', m);
+            // conditional fields: { showWhen: { field: 'kind', equals: 'mcq' } }
+      cfg.fields.filter((f) => f.showWhen).forEach((f) => {
+        const ctl = form.elements[f.showWhen.field], el = form.elements[f.name], wrap = el && el.closest('.field'); if (!ctl || !wrap) return;
+        const sync = () => { wrap.hidden = ctl.value !== String(f.showWhen.equals); };
+        ctl.addEventListener('change', sync); sync();
+      });
       form.addEventListener('submit', async (e) => {
         e.preventDefault(); const btn = $('button[type=submit]', form); btnBusy(btn, true, ' সংরক্ষণ হচ্ছে…');
         try {
