@@ -103,13 +103,48 @@ export async function takeExam({ root, params, stale }) {
     put(root, html`<div class="exam-bar"><div><b>${ex.title}</b><div class="small muted">${bn(qs.length)} টি প্রশ্ন</div></div><div class="timer" id="timer">--:--</div></div>
       <form id="exam">${qs.length ? qs.map((q, i) => html`<div class="card q"><div><span class="qn">${bn(i + 1)}</span><b>${q.body}</b> <span class="badge">${num(q.marks)} নম্বর</span></div>
         ${q.kind === 'mcq' ? (q.options || []).map((o, k) => html`<label class="opt"><input type="radio" name="${q.id}" value="${k}" ${answers[q.id] === k ? 'checked' : ''}><span>${o}</span></label>`)
-          : html`<textarea name="${q.id}" class="mt" placeholder="এখানে উত্তর লিখুন…" rows="5">${answers[q.id] || ''}</textarea>`}</div>`)
+          : html`<textarea name="${q.id}" class="mt" placeholder="এখানে উত্তর লিখুন… (অথবা খাতায় লিখে নিচে ছবি আপলোড করুন)" rows="5">${answers[q.id] || ''}</textarea>
+            <div class="mt" data-ph="${q.id}"><label class="btn soft sm" style="cursor:pointer">${icon('file', 16)} উত্তরের ছবি যোগ করুন<input type="file" accept="image/*" multiple hidden data-pick="${q.id}"></label>
+              <span class="small muted"> সর্বোচ্চ ৫টি ছবি</span><div class="row gap wrap mt" data-thumbs="${q.id}"></div></div>`}</div>`)
         : empty('এই পরীক্ষায় কোনো প্রশ্ন যোগ করা হয়নি।', 'exam')}
         <button class="btn primary block" type="submit">উত্তর জমা দিন</button></form>`);
     const form = $('#exam', root);
+    // handwritten-answer photos: compressed in the browser, stored in the private "doubt-images" bucket under <uid>/answers/<attempt>/
+    const imgs = {}; qs.forEach((q) => { if (q.kind === 'written' && Array.isArray(answers['img:' + q.id])) imgs[q.id] = answers['img:' + q.id].slice(0, 5); });
+    const shrink = (file) => new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob((b) => (b ? res(b) : rej(new Error('ছবি প্রস্তুত করা যায়নি।'))), 'image/jpeg', 0.82); };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('এটি ছবি নয় বা খোলা যায়নি।')); }; im.src = url; });
+    const drawThumbs = async (qid) => {
+      const box = form.querySelector(`[data-thumbs="${qid}"]`); if (!box) return; box.innerHTML = '';
+      for (const [i, path] of (imgs[qid] || []).entries()) {
+        const { data } = await sb.storage.from('doubt-images').createSignedUrl(path, 3600);
+        const w = document.createElement('div'); w.style.cssText = 'position:relative';
+        w.innerHTML = `<img alt="উত্তরের ছবি" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"><button type="button" aria-label="মুছুন" style="position:absolute;top:-6px;right:-6px;border:0;border-radius:50%;width:22px;height:22px;background:#dc2626;color:#fff;cursor:pointer">×</button>`;
+        if (data?.signedUrl) w.querySelector('img').src = data.signedUrl;
+        w.querySelector('button').addEventListener('click', () => { imgs[qid].splice(i, 1); save(); drawThumbs(qid); });
+        box.append(w);
+      }
+    };
+    form.addEventListener('change', async (e) => {
+      const inp = e.target.closest('[data-pick]'); if (!inp) return; const qid = inp.dataset.pick; imgs[qid] ||= [];
+      const files = [...inp.files]; inp.value = '';
+      for (const f of files) {
+        if (imgs[qid].length >= 5) { toast('একটি প্রশ্নে সর্বোচ্চ ৫টি ছবি দেওয়া যায়।', 'err'); break; }
+        if (!f.type.startsWith('image/')) { toast('শুধু ছবি আপলোড করুন।', 'err'); continue; }
+        try {
+          const blob = await shrink(f); const path = `${uid()}/answers/${attempt.id}/${qid}-${Date.now()}.jpg`;
+          const up = await sb.storage.from('doubt-images').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+          imgs[qid].push(path); save();
+        } catch (err) { toast(errMsg(err), 'err'); }
+      }
+      drawThumbs(qid);
+    });
+    Object.keys(imgs).forEach(drawThumbs);
     const collect = () => { const a = {}; qs.forEach((q) => {
       if (q.kind === 'mcq') { const c = form.querySelector(`input[name="${q.id}"]:checked`); if (c) a[q.id] = Number(c.value); }
-      else { const t = form.elements[q.id]?.value?.trim(); if (t) a[q.id] = t; } }); return a; };
+      else { const t = form.elements[q.id]?.value?.trim(); if (t) a[q.id] = t; if ((imgs[q.id] || []).length) a['img:' + q.id] = imgs[q.id]; } }); return a; };
     const save = () => { try { localStorage.setItem(LS, JSON.stringify(collect())); } catch { /* quota */ } };
     form.addEventListener('input', save); form.addEventListener('change', save);
 
@@ -128,7 +163,7 @@ export async function takeExam({ root, params, stale }) {
     };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const answered = Object.keys(collect()).length;
+      const ca = collect(); const answered = qs.filter((q) => ca[q.id] != null || (ca['img:' + q.id] || []).length).length;
       if (await confirmBox(`আপনি ${bn(qs.length)} টির মধ্যে ${bn(answered)} টি প্রশ্নের উত্তর দিয়েছেন। জমা দিতে চান?`, { yes: 'জমা দিন', danger: false })) submit(false);
     });
     const tick = () => {
@@ -165,4 +200,4 @@ export async function result({ root, params }) {
         ${q.kind === 'mcq' ? (q.options || []).map((o, k) => html`<div class="opt ${k === q.correct_index ? 'right' : (k === mine ? 'wrong' : '')}">${k === q.correct_index ? '✓' : k === mine ? '✗' : '○'} ${o}${k === mine ? html` <span class="badge">আপনার উত্তর</span>` : ''}</div>`)
           : html`<div class="opt" style="display:block"><div class="small muted">আপনার উত্তর:</div>${mine ? html`<div style="white-space:pre-line">${mine}</div>` : html`<i class="muted">উত্তর দেননি</i>`}</div>`}
         ${q.kind === 'mcq' && mine == null ? html`<p class="small muted mt">উত্তর দেননি।</p>` : ''}</div>`; })}</div>` : ''}`);
-}
+                                                                      }
