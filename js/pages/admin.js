@@ -21,6 +21,7 @@ async function myTeacher() {
 // ------------------------------------------------------------------ dispatcher
 import { sections } from '../admin/registry.js';
 import { reviewBadge } from '../admin/helpers.js';
+import { mountImport } from '../admin/qimport.js';
 export async function adminSection({ root, params, query, path, stale }) {
   const p = `/admin/${params.section}`;
   if (!canAdmin(p)) return put(root, html`<div class="card pad center"><h3>অনুমতি নেই</h3><p class="muted">এই অংশে প্রবেশের অনুমতি আপনার নেই।</p><a class="btn primary" href="#/admin">ড্যাশবোর্ডে ফিরুন</a></div>`);
@@ -196,6 +197,8 @@ sections.exams = async (ctx) => {
 export async function questionsPage({ root, params }) {
   const ex = must(await sb.from('exams').select('id,title,kind').eq('id', params.id).maybeSingle());
   if (!ex) return put(root, html`<div class="card">${empty('পরীক্ষা পাওয়া যায়নি।', 'exam')}</div>`);
+    put(root, html`<div id="qimp"></div><div id="qcrud"></div>`);
+  mountImport($('#qimp', root), ex, () => questionsPage({ root, params }));
   return crudPage({
     title: `প্রশ্ন — ${ex.title}`, back: '/admin/exams', table: 'questions', filter: { exam_id: ex.id }, order: { col: 'position', asc: true }, wide: true, search: (r) => r.body,
     columns: [{ label: 'ক্রম', render: (r) => bn(r.position) }, { label: 'ধরন', render: (r) => r.kind === 'mcq' ? 'এমসিকিউ' : 'লিখিত' },
@@ -212,7 +215,7 @@ export async function questionsPage({ root, params }) {
         if (p.correct_index == null || p.correct_index < 0 || p.correct_index >= p.options.length) throw new Error('সঠিক উত্তরের নম্বর অপশনের সংখ্যার মধ্যে হতে হবে।');
       } else { p.options = null; p.correct_index = null; }
     },
-  })({ root });
+    })({ root: $('#qcrud', root) });
 }
 
 export async function resultsPage({ root, query }) {
