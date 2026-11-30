@@ -88,7 +88,13 @@ export function editProfile({ root }) {
 export function security({ root }) {
   const p = state.profile;
 
-  if (!p?.email) {
+  const email = (
+    state.session?.user?.email ||
+    p?.email ||
+    ''
+  ).trim().toLowerCase();
+
+  if (!email) {
     put(root, html`
       ${sub('পাসওয়ার্ড ও নিরাপত্তা')}
       <div class="card pad">
