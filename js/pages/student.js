@@ -331,16 +331,19 @@ export async function cart({ root }) {
         <div class="grow"><h4>${i.product.title}</h4><p class="muted small">${PRODUCT_KINDS[i.product.kind]} · ${money(i.product.price)}</p></div>
         ${i.product.kind === 'course' ? '' : html`<input type="number" min="1" max="20" value="${i.qty}" data-qty="${i.product.id}" style="width:64px" aria-label="পরিমাণ">`}
         <button class="icon-btn" data-rm="${i.product.id}" aria-label="সরান">${icon('trash', 18)}</button></div>`)}</div>
-      <div class="card pad"><h3>অর্ডার সারাংশ</h3><div class="row between"><span>সর্বমোট</span><b class="price" style="font-size:1.4rem">${money(total)}</b></div>
+      <div class="card pad"><h3>অর্ডার সারাংশ</h3><div class="row between"><span>সর্বমোট</span><b class="price" id="sub" style="font-size:1.4rem">${money(total)}</b></div>
+        <div class="row between mt" id="discrow" hidden><span>ছাড় <span id="pctlbl"></span></span><b id="discamt" style="color:var(--ok)"></b></div>
+        <div class="row between" id="payrow" hidden><b>পরিশোধযোগ্য</b><b class="price" id="payamt" style="font-size:1.4rem"></b></div>
         <form id="co" class="mt">
           ${total > 0 ? html`
-            ${numbers.length ? html`<div class="alert info">${pay.note || ''}<br>${numbers.map(([k, v]) => html`<b>${PAY_METHODS[k]}:</b> ${v}<br>`)}</div>` : html`<div class="alert info">${pay.note || 'পেমেন্টের তথ্য শীঘ্রই যোগ করা হবে।'}</div>`}
             ${rows.some((i) => i.product.is_physical) ? html`<div class="field"><label>ডেলিভারি ঠিকানা (ছাপানো বইয়ের জন্য)</label><textarea name="address" required maxlength="400" placeholder="বাড়ি, এলাকা, থানা, জেলা, মোবাইল"></textarea></div>` : ''}
-            <div class="field"><label>প্রোমো কোড (থাকলে)</label><input name="promo" maxlength="20" style="text-transform:uppercase" placeholder="যেমন: WELCOME10"><div class="hint">কোড সঠিক হলে ছাড় অর্ডারের মোট মূল্যে প্রয়োগ হবে।</div></div>
+            <div class="field"><label>প্রোমো কোড (থাকলে)</label><div class="row gap"><input name="promo" id="promo" maxlength="20" style="text-transform:uppercase;flex:1" placeholder="যেমন: WELCOME10"><button type="button" class="btn soft" id="applypromo">প্রয়োগ করুন</button></div><div class="hint" id="promohint">কোড লিখে "প্রয়োগ করুন" চাপলে ছাড়ের পর কত টাকা দিতে হবে দেখতে পাবেন।</div></div>
+            <div id="payfields">
+            ${numbers.length ? html`<div class="alert info">${pay.note || ''}<br>${numbers.map(([k, v]) => html`<b>${PAY_METHODS[k]}:</b> ${v}<br>`)}</div>` : html`<div class="alert info">${pay.note || 'পেমেন্টের তথ্য শীঘ্রই যোগ করা হবে।'}</div>`}
             <div class="field"><label>পেমেন্ট মাধ্যম</label><select name="method" required>${Object.entries(PAY_METHODS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div>
             <div class="field"><label>যে নম্বর থেকে পাঠিয়েছেন</label><input name="phone" inputmode="numeric" placeholder="01XXXXXXXXX"></div>
-            <div class="field"><label>ট্রানজেকশন আইডি (TrxID)</label><input name="trx" required maxlength="40"></div>` : ''}
-          <button class="btn primary block" type="submit">${total > 0 ? 'অর্ডার নিশ্চিত করুন' : 'বিনামূল্যে সংগ্রহ করুন'}</button>
+            <div class="field"><label>ট্রানজেকশন আইডি (TrxID)</label><input name="trx" maxlength="40"></div></div>` : ''}
+          <button class="btn primary block" type="submit" id="cobtn">${total > 0 ? 'অর্ডার নিশ্চিত করুন' : 'বিনামূল্যে সংগ্রহ করুন'}</button>
         </form></div></div>` : html`<div class="card">${empty('আপনার কার্ট খালি।', 'cart')}<p class="center"><a class="btn primary" href="#/store">স্টোরে যান</a></p><br></div>`}`);
   $$('[data-rm]', root).forEach((b) => b.addEventListener('click', async () => {
     const { error } = await sb.from('cart_items').delete().eq('user_id', uid()).eq('product_id', b.dataset.rm);
@@ -351,11 +354,35 @@ export async function cart({ root }) {
     const { error } = await sb.from('cart_items').update({ qty: q }).eq('user_id', uid()).eq('product_id', i.dataset.qty);
     if (error) return toast(errMsg(error), 'err'); navigate('/cart?keep=1');
   }));
+  // promo: validate on "apply", show discounted payable amount; a 100% code makes the order free (no payment details needed)
+  let pct = 0, appliedCode = '';
+  const payable = () => Math.max(0, total - Math.round(total * pct) / 100);
+  const syncPromo = () => {
+    const pay = payable(), free = total > 0 && pay === 0;
+    $('#discrow', root).hidden = $('#payrow', root).hidden = !pct;
+    $('#pctlbl').textContent = pct ? `(${bn(pct)}%)` : '';
+    $('#discamt').textContent = pct ? '− ' + money(total - pay).replace('বিনামূল্যে', '৳০') : '';
+    $('#payamt').textContent = pct ? (pay === 0 ? 'বিনামূল্যে' : money(pay)) : '';
+    $('#payfields', root).hidden = free;
+    $('#cobtn').textContent = free ? 'বিনামূল্যে সংগ্রহ করুন' : 'অর্ডার নিশ্চিত করুন';
+  };
+  $('#promo', root)?.addEventListener('input', () => { if (pct && $('#promo').value.trim().toUpperCase() !== appliedCode) { pct = 0; appliedCode = ''; $('#promohint').textContent = 'কোড বদলেছে — আবার "প্রয়োগ করুন" চাপুন।'; syncPromo(); } });
+  $('#applypromo', root)?.addEventListener('click', async (e) => {
+    const code = $('#promo').value.trim().toUpperCase(); if (!code) return toast('প্রোমো কোড লিখুন।', 'err');
+    btnBusy(e.currentTarget, true, ' যাচাই হচ্ছে…');
+    const { data, error } = await sb.rpc('validate_promo', { p_code: code }); btnBusy(e.currentTarget, false);
+    if (error) return toast(errMsg(error), 'err');
+    if (!data) { pct = 0; appliedCode = ''; syncPromo(); $('#promohint').textContent = 'কোডটি সঠিক নয়, মেয়াদোত্তীর্ণ বা ব্যবহারসীমা শেষ।'; return toast('প্রোমো কোডটি সঠিক নয়।', 'err'); }
+    pct = Math.min(100, Number(data)); appliedCode = code; syncPromo();
+    $('#promohint').textContent = pct >= 100 ? '✓ কোড প্রযোজ্য — অর্ডারটি বিনামূল্যে, পেমেন্ট তথ্য লাগবে না।' : `✓ কোড প্রযোজ্য — ${bn(pct)}% ছাড়।`;
+  });
   $('#co', root)?.addEventListener('submit', async (e) => {
     e.preventDefault(); const v = formObj(e.target); const btn = $('button[type=submit]', e.target);
-    if (total > 0 && !(v.trx || '').trim()) return toast('ট্রানজেকশন আইডি দিন।', 'err');
+    const code = (v.promo || '').trim().toUpperCase();
+    if (code && code !== appliedCode) return toast('আগে "প্রয়োগ করুন" চেপে প্রোমো কোডটি যাচাই করুন।', 'err');
+    if (payable() > 0 && total > 0 && !(v.trx || '').trim()) return toast('ট্রানজেকশন আইডি দিন।', 'err');
     btnBusy(btn, true, ' অপেক্ষা করুন…');
-    const { data, error } = await sb.rpc('checkout', { p_method: v.method || 'other', p_trx: v.trx || '', p_phone: v.phone || '', p_promo: (v.promo || '').trim().toUpperCase() || null, p_address: (v.address || '').trim() || null });
+    const { data, error } = await sb.rpc('checkout', { p_method: v.method || 'other', p_trx: payable() > 0 ? (v.trx || '') : '', p_phone: payable() > 0 ? (v.phone || '') : '', p_promo: (v.promo || '').trim().toUpperCase() || null, p_address: (v.address || '').trim() || null });
     if (error) { btnBusy(btn, false); return toast(errMsg(error), 'err'); }
     logActivity('order', { order: data }); navigate(`/order/${data}`);
   });
@@ -433,4 +460,4 @@ export async function library({ root, query }) {
   };
   ['#q'].forEach((s) => $(s, root).addEventListener('input', debounce(draw, 150))); $('#cls', root).addEventListener('change', draw); $('#subj', root).addEventListener('change', draw);
   draw();
-}
+    }
