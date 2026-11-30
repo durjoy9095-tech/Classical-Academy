@@ -138,7 +138,7 @@ const P = {
 export const icon = (name, size = 22) => raw(
   `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`);
 
-export const logoMark = (cls = '') => raw(`<span class="logo-mark ${cls}" aria-label="Classical Academy">CA</span>`);
+export const logoMark = (cls = '') => raw(`<img class="logo-img ${cls === 'lg' ? 'lg' : ''}" src="${cls === 'lg' ? 'img/logo-192.png' : 'img/logo-64.png'}" width="${cls === 'lg' ? 72 : 40}" height="${cls === 'lg' ? 72 : 40}" alt="Classical Academy">`);
 
 // ---------- Toast / Modal / Confirm ----------
 export function toast(msg, type = 'ok') {
