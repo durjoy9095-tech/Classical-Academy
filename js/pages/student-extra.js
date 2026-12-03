@@ -64,7 +64,9 @@ export async function aiTutor({ root }) {
     e.preventDefault(); const ta = e.target.m, text = ta.value.trim(); if (!text) return; const btn = $('button', e.target); btnBusy(btn, true, '');
     items.push({ role: 'user', content: text }); items.push({ role: 'assistant', content: '…' }); draw(); ta.value = '';
     try {
-      const { data, error } = await sb.functions.invoke('ai-tutor', { body: { message: text, class_level: state.profile?.class_level || null } });
+      const { data, error } = await sb.functions.invoke('ai-tutor', {
+  body: { message: text }
+});
       if (error || data?.error) throw new Error(data?.error || 'AI_UNAVAILABLE');
       items[items.length - 1] = { role: 'assistant', content: data.reply }; logActivity('ai_tutor');
     } catch (err) {
