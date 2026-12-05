@@ -4,6 +4,8 @@ import { sb, uid, getSetting, uploadFile } from '../db.js';
 import { statusBadge } from '../components.js';
 import { downloadCSV } from '../pages/admin-core.js';
 import { reg } from './registry.js';
+import { PERMS, EDIT_ROLES, toggleable } from '../perms.js';
+import { ADMIN_NAV } from '../router.js';
 import { tabbed, promptNote, modLog } from './helpers.js';
 
 const save = async (key, value) => must(await sb.from('site_settings').upsert({ key, value, updated_at: new Date().toISOString() }));
@@ -62,20 +64,50 @@ reg('audit', async ({ root }) => {
   ]);
 });
 
-// ------------------------------------------------------------------ roles & permissions (view)
-const MATRIX = [
-  ['ব্যবহারকারী দেখা / খোঁজা', 1, 1, 1, 1, 0], ['ভূমিকা পরিবর্তন (অ্যাডমিন নিয়োগ)', 1, 0, 0, 0, 0], ['ব্যবহারকারী সাসপেন্ড / সক্রিয়', 1, 1, 0, 0, 0],
-  ['নিজের কোর্স / পরীক্ষা / পাঠ', 1, 1, 0, 1, 0], ['সব কোর্স / কনটেন্ট সম্পাদনা', 1, 1, 0, 0, 0], ['কনটেন্ট রিভিউ ও প্রকাশ / লুকানো', 1, 1, 1, 0, 0],
-  ['ভর্তি, কিস্তি, ফ্রি ট্রায়াল', 1, 1, 1, 0, 0], ['পেমেন্ট ও মূল্য দেখা/পরিবর্তন', 1, 1, 0, 0, 0], ['স্টক ও অর্ডার অবস্থা', 1, 1, 1, 0, 0], ['প্রোমো কোড পরিবর্তন', 1, 1, 0, 0, 0],
-  ['ক্যাম্পেইন পাঠানো (অনুমোদনের পর)', 1, 1, 1, 0, 0], ['ওয়ান-ওয়ে ইনবক্স', 1, 1, 1, 0, 0], ['সাপোর্ট টিকেট', 1, 1, 1, 0, 0], ['ব্র্যান্ডিং, ওয়েলকাম এডিটর, সিস্টেম হেলথ', 1, 0, 0, 0, 0], ['অডিট লগ', 1, 1, 0, 0, 0]];
+// ------------------------------------------------------------------ roles & permissions (Super Admin can switch)
+// Locked cells (no switch) are rules enforced only by the database. Switches can turn OFF what a role normally has.
+const FIXED = { role_change: [1, 0, 0, 0, 0], user_suspend: [1, 1, 0, 0, 0], system: [1, 0, 0, 0, 0] };
 reg('roles', async ({ root }) => {
   const cnt = must(await sb.from('profiles').select('role').limit(20000));
   const by = countBy(cnt, (x) => x.role);
-  const tick = (v) => v ? html`<span class="badge ok">✓</span>` : html`<span class="muted">—</span>`;
+  const rp = await sb.from('role_permissions').select('perm,role,allowed');
+  const installed = !rp.error;
+  const saved = {}; (rp.data || []).forEach((r) => { saved[r.role + ':' + r.perm] = r.allowed; });
+  const nav = ADMIN_NAV;
+  // does a switch for this role actually reach a page the role can open?
+  const reaches = (perm, r) => perm.pages.some((pg) => { const n = nav.find((x) => x.to === '/admin/' + pg); return n && n.roles.includes(r); });
+  const mark = (v) => v ? html`<span class="badge ok">✓</span>` : html`<span class="muted">—</span>`;
+  const cell = (perm, r, i) => {
+    const on = perm.def[i] === 1;
+    if (!installed || !on || !toggleable(perm, r) || !reaches(perm, r)) return html`<td>${mark(on)}${on ? html` <span class="muted small" title="ডেটাবেস নিয়মে নির্ধারিত — এখান থেকে বন্ধ করা যায় না">🔒</span>` : ''}</td>`;
+    const v = saved[r + ':' + perm.k] !== false;
+    return html`<td><label class="switch" title="${v ? 'চালু — বন্ধ করতে চাপুন' : 'বন্ধ — চালু করতে চাপুন'}"><input type="checkbox" data-p="${perm.k}" data-r="${r}" ${v ? 'checked' : ''}><i></i></label></td>`;
+  };
+  const rows = PERMS.map((perm) => {
+    const fx = FIXED[perm.k];
+    return html`<tr><td>${perm.label}</td><td>${mark(1)}</td>
+      ${EDIT_ROLES.map((r, i) => fx ? html`<td>${mark(fx[i + 1])}${fx[i + 1] ? html` <span class="muted small">🔒</span>` : ''}</td>` : cell(perm, r, i))}<td>${mark(0)}</td></tr>`;
+  });
   put(root, html`<h2 class="page-title">ভূমিকা ও অনুমতি</h2>
     <div class="grid g-stats mb">${['super_admin', 'admin', 'moderator', 'teacher', 'student'].map((r) => html`<div class="card stat"><b>${num(by[r] || 0)}</b><span>${ROLES[r]}</span></div>`)}</div>
-    <div class="table-wrap"><table><thead><tr><th>অনুমতি</th><th>সুপার অ্যাডমিন</th><th>অ্যাডমিন</th><th>মডারেটর</th><th>শিক্ষক</th><th>শিক্ষার্থী</th></tr></thead><tbody>${MATRIX.map((m) => html`<tr><td>${m[0]}</td>${m.slice(1).map((v) => html`<td>${tick(v)}</td>`)}</tr>`)}</tbody></table></div>
-    <div class="alert info mt">অনুমতিগুলো ডেটাবেসের RLS ও সুরক্ষিত ফাংশনে বলবৎ থাকে (শুধু UI নয়)। ভূমিকা বদলাতে <a href="#/admin/users">ব্যবহারকারী</a> পেজে যান — শুধু সুপার অ্যাডমিন অ্যাডমিন নিয়োগ দিতে পারেন এবং সুপার অ্যাডমিন কখনো স্বয়ংক্রিয়ভাবে দেওয়া হয় না।</div>`);
+    ${installed ? '' : html`<div class="alert err mb">অনুমতি পরিবর্তনের সুবিধা এখনো চালু হয়নি। Supabase SQL Editor-এ <b>migration_004_permissions.sql</b> চালান, তারপর পেজ রিফ্রেশ করুন।</div>`}
+    <div class="row between wrap mb"><span class="muted small">সুইচ চালু = ঐ ভূমিকা সংশ্লিষ্ট পেজ খুলতে পারবে। বন্ধ করলে মেনুতে আর দেখা যাবে না এবং লিংকে ঢুকলেও আটকে যাবে।</span>
+      ${installed ? html`<button class="btn soft sm" id="reset" type="button">সব ডিফল্টে ফিরুন</button>` : ''}</div>
+    <div class="table-wrap"><table><thead><tr><th>অনুমতি</th><th>সুপার অ্যাডমিন</th><th>অ্যাডমিন</th><th>মডারেটর</th><th>শিক্ষক</th><th>শিক্ষার্থী</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="alert info mt"><b>🔒 লক করা ঘর</b> ডেটাবেসের নিরাপত্তা নিয়মে (RLS) নির্ধারিত, এখান থেকে বদলায় না। সুইচ দিয়ে শুধু বন্ধ করা যায় — ডেটাবেস যা অনুমতি দেয় তার বেশি কাউকে দেওয়া যায় না। সুপার অ্যাডমিন সবসময় সবকিছু পান। প্রতিটি পরিবর্তন <a href="#/admin/audit">অডিট লগে</a> জমা হয়। ভূমিকা বদলাতে <a href="#/admin/users">ব্যবহারকারী</a> পেজে যান।</div>`);
+  $$('input[data-p]', root).forEach((cb) => cb.addEventListener('change', async () => {
+    cb.disabled = true;
+    const { error } = await sb.rpc('set_role_permission', { p_perm: cb.dataset.p, p_role: cb.dataset.r, p_allowed: cb.checked });
+    cb.disabled = false;
+    if (error) { cb.checked = !cb.checked; return toast(errMsg(error), 'err'); }
+    toast(cb.checked ? 'চালু করা হয়েছে।' : 'বন্ধ করা হয়েছে।');
+  }));
+  $('#reset', root)?.addEventListener('click', async () => {
+    if (!(await confirmBox('সব অনুমতি ডিফল্টে ফিরিয়ে দেবেন?'))) return;
+    const { error } = await sb.rpc('reset_role_permissions');
+    if (error) return toast(errMsg(error), 'err');
+    toast('ডিফল্টে ফেরানো হয়েছে।'); location.reload();
+  });
 });
 
 // ------------------------------------------------------------------ branding
