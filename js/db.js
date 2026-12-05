@@ -25,7 +25,7 @@ export async function initBackend() {
     state.session = session;
     // Never await Supabase calls inside this callback (deadlock) - defer.
     setTimeout(async () => {
-      if (evt === 'PASSWORD_RECOVERY') { location.hash = '#/reset-password'; return; }
+      if (evt === 'PASSWORD_RECOVERY') { if (!location.hash.startsWith('#/profile/security')) location.hash = '#/reset-password'; return; }
       if (evt === 'SIGNED_OUT') { state.profile = null; emit('signed_out'); return; }
       if (evt === 'SIGNED_IN' && session && state.profile?.id !== session.user.id) {
         await loadProfile(); registerDevice(); emit('signed_in');
