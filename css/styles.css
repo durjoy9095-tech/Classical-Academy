@@ -256,3 +256,12 @@ ol li{margin-bottom:.4rem}
 @media (prefers-reduced-motion:reduce){.ht{animation:none;opacity:1}}
 .banner-strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 0}
 .banner-strip a{flex:0 0 min(100%,520px);scroll-snap-align:start}.banner-strip img{width:100%;border-radius:14px;display:block}
+/* on/off switch (role permissions) */
+.switch { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer; vertical-align: middle; }
+.switch input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+.switch i { position: absolute; inset: 0; border-radius: 999px; background: #cfc6e6; transition: background .2s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.switch input:checked + i { background: #6d3fd1; }
+.switch input:checked + i::after { transform: translateX(20px); }
+.switch input:disabled + i { opacity: .55; }
+.switch input:focus-visible + i { outline: 3px solid rgba(139, 79, 240, .45); outline-offset: 2px; }
