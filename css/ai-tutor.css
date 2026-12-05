@@ -124,3 +124,14 @@ body.ai-mode .shell.student .view { max-width: 1180px; padding-bottom: .7rem; pa
   .ait-card .small { display: none; }
   .ait-jump { bottom: 8.2rem; }
 }
+
+/* photo questions */
+.ait-cam { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--p100, #f1e9ff); font-size: 1.15rem; cursor: pointer; transition: transform .15s; }
+.ait-cam:active { transform: scale(.92); }
+.ait-composer.busy .ait-cam { opacity: .5; }
+.ait-attach { display: flex; align-items: center; gap: .6rem; margin: .5rem .8rem 0; }
+.ait-attach[hidden] { display: none; }
+.ait-thumb { position: relative; width: 64px; height: 64px; flex: none; }
+.ait-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; border: 1.5px solid var(--p200); }
+.ait-thumb button { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #1e1633; color: #fff; font-size: .7rem; cursor: pointer; }
+.ait-img { display: block; max-width: 220px; max-height: 220px; width: 100%; object-fit: contain; border-radius: 12px; margin-bottom: .45rem; background: rgba(255,255,255,.15); }
