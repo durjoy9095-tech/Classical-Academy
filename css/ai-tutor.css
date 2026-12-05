@@ -1,0 +1,126 @@
+/* AI Tutor page — loaded on demand by js/pages/ai-tutor.js. Uses the site's purple/white tokens and Hind Siliguri. */
+body.ai-mode .bottom-nav, body.ai-mode .site-foot { display: none; }
+body.ai-mode .shell.student .view { max-width: 1180px; padding-bottom: .7rem; padding-top: .7rem; }
+
+/* the page-in animation leaves a transform on .ait, which would trap the fixed mobile drawer inside it */
+.view.page-in > .ait { animation: none !important; transform: none !important; }
+.ait { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1rem; height: calc(100vh - 82px); height: calc(100dvh - 82px); min-height: 440px; }
+
+/* ---------- history sidebar ---------- */
+.ait-side { display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.ait-side-head { padding: .8rem; border-bottom: 1px solid var(--line); }
+.ait-list { flex: 1; overflow-y: auto; padding: .4rem; }
+.ait-item { position: relative; display: block; padding: .55rem 2rem .55rem .7rem; border-radius: 12px; cursor: pointer; transition: background .15s; }
+.ait-item:hover { background: var(--p50); }
+.ait-item.on { background: var(--p100); }
+.ait-item-t { display: block; font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ait-item-d { display: block; font-size: .74rem; color: var(--muted); }
+.ait-item-x { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s, background .15s, color .15s; font-size: .8rem; }
+.ait-item:hover .ait-item-x, .ait-item:focus-within .ait-item-x { opacity: 1; }
+.ait-item-x:hover { background: #fee2e2; color: var(--err); }
+.ait-quota { padding: .6rem .9rem; border-top: 1px solid var(--line); font-size: .82rem; color: var(--muted); text-align: center; min-height: 2.4rem; }
+.ait-quota.low { color: var(--warn); font-weight: 600; }
+.ait-scrim { display: none; }
+
+/* ---------- main chat panel ---------- */
+.ait-main { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.ait-head { display: flex; align-items: center; gap: .4rem; padding: .55rem .7rem; border-bottom: 1px solid var(--line); background: linear-gradient(135deg, var(--p50), #fff); }
+.ait-head .icon-btn { width: 38px; height: 38px; font-size: 1.05rem; text-decoration: none; }
+.ait-title { flex: 1; min-width: 0; line-height: 1.25; }
+.ait-title b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ait-menu { display: none; }
+.ait-body { flex: 1; overflow-y: auto; padding: 1rem; scroll-behavior: smooth; overscroll-behavior: contain; }
+.ait-jump { position: absolute; right: 1rem; bottom: 8.6rem; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--p600); color: #fff; box-shadow: var(--shadow-lg); cursor: pointer; z-index: 2; }
+
+/* messages */
+.msg { display: flex; gap: .6rem; margin: 0 0 1rem; animation: aitIn .28s cubic-bezier(.2, .7, .2, 1) both; }
+.msg.user { justify-content: flex-end; }
+.msg .bubble { max-width: min(760px, 88%); padding: .7rem 1rem; border-radius: 18px; overflow-wrap: anywhere; }
+.msg.user .bubble { background: linear-gradient(135deg, var(--p600), var(--p500)); color: #fff; border-bottom-right-radius: 6px; white-space: pre-wrap; box-shadow: 0 6px 16px rgba(114, 54, 216, .22); }
+.msg.bot { flex-wrap: wrap; align-items: flex-start; }
+.msg.bot .bubble { max-width: min(760px, calc(100% - 46px)); background: var(--p50); border: 1px solid var(--line); border-top-left-radius: 6px; flex: 0 1 auto; min-width: 0; }
+.msg.bot.err .bubble { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.bot-av { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, var(--p700), var(--p500)); font-size: 1.05rem; box-shadow: 0 4px 10px rgba(114, 54, 216, .3); }
+.msg-actions { flex-basis: 100%; display: flex; gap: .4rem; padding-left: calc(34px + .6rem); margin-top: -.5rem; }
+.msg-actions button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; padding: .25rem .55rem; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s; }
+.msg-actions button:hover { background: var(--p100); color: var(--p700); }
+
+/* typing + caret */
+.typing { display: inline-flex; gap: 4px; align-items: center; height: 1.2em; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--p400); animation: aitDot 1s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+.caret { display: inline-block; width: 8px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: var(--p500); border-radius: 2px; animation: aitBlink 1s steps(2) infinite; }
+
+/* rendered Markdown */
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 .65em; }
+.md strong { color: var(--p800); }
+.md ul, .md ol { margin: 0 0 .7em; padding-left: 1.3em; }
+.md li { margin: .15em 0; }
+.md ol.md-ol { list-style: none; padding-left: 0; }
+.md ol.md-ol li { position: relative; padding-left: 1.7em; }
+.md ol.md-ol li::before { content: attr(data-n) "."; position: absolute; left: 0; font-weight: 700; color: var(--p600); }
+.md .md-h { font-weight: 700; color: var(--p800); margin: .8em 0 .35em; font-size: 1.05rem; }
+.md .md-h1, .md .md-h2 { font-size: 1.15rem; border-bottom: 2px solid var(--p200); padding-bottom: .15em; }
+.md code { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: .05em .35em; font-size: .9em; }
+.md pre { background: #1e1633; color: #f3ecff; padding: .8rem 1rem; border-radius: 12px; overflow-x: auto; margin: 0 0 .7em; }
+.md pre code { background: transparent; border: 0; padding: 0; color: inherit; }
+.md blockquote { margin: 0 0 .7em; padding: .4em .9em; border-left: 4px solid var(--p400); background: #fff; border-radius: 0 10px 10px 0; }
+.md hr { border: 0; border-top: 1px dashed var(--p300); margin: .9em 0; }
+.md .md-table { overflow-x: auto; margin: 0 0 .7em; }
+.md table { border-collapse: collapse; min-width: 60%; background: #fff; }
+.md th, .md td { border: 1px solid var(--line); padding: .35em .7em; text-align: left; }
+.md th { background: var(--p100); color: var(--p800); }
+
+/* welcome */
+.ait-welcome { max-width: 860px; margin: 0 auto; text-align: center; padding: .6rem 0 1rem; animation: aitIn .4s both; }
+.ait-hero { width: 76px; height: 76px; margin: 0 auto .5rem; display: grid; place-items: center; font-size: 2.2rem; border-radius: 24px; background: linear-gradient(135deg, var(--p700), var(--p500)); box-shadow: 0 12px 30px rgba(114, 54, 216, .35); animation: aitFloat 3.2s ease-in-out infinite; }
+.ait-welcome h2 { margin-bottom: .2em; }
+.ait-tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem; margin: 1.1rem 0; text-align: left; }
+.ait-card { display: flex; flex-direction: column; gap: .1rem; padding: .7rem .85rem; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; font: inherit; cursor: pointer; transition: transform .15s, border-color .2s, box-shadow .2s; }
+.ait-card .e { font-size: 1.35rem; }
+.ait-card:hover { transform: translateY(-2px); border-color: var(--p300); box-shadow: var(--shadow); }
+.ait-card.on { border-color: var(--p500); background: var(--p50); }
+.ait-sugg { display: flex; flex-direction: column; gap: .45rem; align-items: stretch; }
+.ait-sg { padding: .6rem .9rem; text-align: left; border: 1px dashed var(--p300); border-radius: 12px; background: #fff; font: inherit; color: var(--p800); cursor: pointer; transition: background .15s, transform .15s; }
+.ait-sg:hover { background: var(--p50); transform: translateX(3px); }
+
+/* tools chips + composer */
+.ait-tools { display: flex; gap: .4rem; overflow-x: auto; padding: .5rem .8rem 0; scrollbar-width: none; }
+.ait-tools::-webkit-scrollbar { display: none; }
+.ait-chip { flex: none; padding: .35rem .8rem; border: 1.5px solid var(--line); border-radius: 999px; background: #fff; font: inherit; font-size: .84rem; color: var(--muted); cursor: pointer; white-space: nowrap; transition: all .15s; }
+.ait-chip:hover { border-color: var(--p300); color: var(--p700); }
+.ait-chip.on { background: var(--p600); border-color: var(--p600); color: #fff; font-weight: 600; }
+.ait-composer { display: flex; align-items: flex-end; gap: .5rem; margin: .5rem .8rem 0; padding: .4rem .4rem .4rem .9rem; border: 1.5px solid var(--p200); border-radius: 22px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+.ait-composer:focus-within { border-color: var(--p500); box-shadow: 0 0 0 4px rgba(139, 79, 240, .14); }
+.ait-composer textarea { flex: 1; min-height: 0; height: 44px; margin: 0; box-shadow: none; border-radius: 0; border: 0; outline: 0; resize: none; font: inherit; line-height: 1.5; max-height: 160px; padding: .45rem 0; background: transparent; color: var(--ink); }
+.ait-send { flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: linear-gradient(135deg, var(--p600), var(--p500)); color: #fff; font-size: 1.05rem; cursor: pointer; box-shadow: 0 6px 14px rgba(114, 54, 216, .32); transition: transform .15s; }
+.ait-send:active { transform: scale(.92); }
+.ait-send.stop { background: #1e1633; }
+.ait-send[hidden] { display: none; }
+.ait-note { margin: .35rem .8rem .5rem; text-align: center; font-size: .74rem; color: var(--muted); }
+
+/* ---------- animations ---------- */
+@keyframes aitIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes aitDot { 0%, 80%, 100% { transform: scale(.6); opacity: .5; } 40% { transform: scale(1); opacity: 1; } }
+@keyframes aitBlink { 50% { opacity: 0; } }
+@keyframes aitFloat { 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .msg, .ait-welcome, .ait-hero, .typing i, .caret { animation: none !important; } }
+
+/* ---------- mobile / tablet ---------- */
+@media (max-width: 860px) {
+  body.ai-mode .shell.student .view { padding: .4rem .5rem .5rem; }
+  .ait { display: block; height: calc(100vh - 66px); height: calc(100dvh - 66px); }
+  .ait-main { height: 100%; border-radius: 14px; }
+  .ait-menu { display: inline-grid; }
+  .ait-side { position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(310px, 86vw); border-radius: 0 18px 18px 0; transform: translateX(-105%); transition: transform .28s cubic-bezier(.2, .7, .2, 1); }
+  .ait-side.open { transform: none; }
+  .ait-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(30, 22, 51, .45); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .ait-scrim.open { opacity: 1; pointer-events: auto; }
+  .ait-item-x { opacity: 1; }
+  .msg.user .bubble { max-width: 92%; }
+  .ait-body { padding: .8rem .7rem; }
+  .ait-tools-grid { grid-template-columns: repeat(2, 1fr); }
+  .ait-card .small { display: none; }
+  .ait-jump { bottom: 8.2rem; }
+}
