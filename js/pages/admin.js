@@ -68,7 +68,7 @@ sections.users = async ({ root }) => {
       ${list.map((u) => html`<tr><td>${avatar(u.avatar_url, u.full_name, 'sm')}</td><td><b>${u.full_name}</b></td><td>@${u.username || ''}</td><td>${u.email}<br><span class="muted small">${u.mobile || ''}</span></td>
         <td>${u.class_level ? classLabel(u.class_level) + (u.group_name ? ' · ' + groupLabel(u.group_name) : '') : '—'}</td>
         <td>${canChange(u) ? html`<select data-role="${u.id}" style="min-width:130px">${roleOpts().map((r) => html`<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLES[r]}</option>`)}</select>` : html`<span class="badge">${ROLES[u.role]}</span>`}</td>
-        <td>${fmtDate(u.created_at)}${u.status === 'suspended' ? html`<br><span class="badge err">সাসপেন্ড</span>` : ''}${u.mobile_verified ? html`<br><span class="badge ok">মোবাইল যাচাইকৃত</span>` : ''}</td><td style="white-space:nowrap"><button class="btn soft sm" data-enr="${u.id}">কোর্সে ভর্তি</button>${isAdminUp() && u.id !== uid() && u.role !== 'super_admin' ? html` <button class="btn ${u.status === 'suspended' ? 'primary' : 'danger'} sm" data-susp="${u.id}">${u.status === 'suspended' ? 'সক্রিয় করুন' : 'সাসপেন্ড'}</button>` : ''}</td></tr>`)}</tbody></table></div>` : html`<div class="card">${empty('কোনো ব্যবহারকারী নেই।', 'users')}</div>`);
+        <td>${fmtDate(u.created_at)}${u.status === 'suspended' ? html`<br><span class="badge err">সাসপেন্ড</span>` : ''}${u.mobile_verified ? html`<br><span class="badge ok">মোবাইল যাচাইকৃত</span>` : ''}</td><td style="white-space:nowrap"><button class="btn soft sm" data-enr="${u.id}">কোর্সে ভর্তি</button>${isAdminUp() && u.role === 'student' && u.mobile && !u.mobile_verified ? html` <button class="btn soft sm" data-mv="${u.id}" title="যার টেলিগ্রাম নেই, তার নম্বর নিজে নিশ্চিত করে যাচাই করুন">নম্বর যাচাই</button>` : ''}${isAdminUp() && u.role === 'student' && u.mobile_verified ? html` <button class="btn ghost sm" data-mu="${u.id}" title="যাচাই বাতিল">যাচাই বাতিল</button>` : ''}${isAdminUp() && u.id !== uid() && u.role !== 'super_admin' ? html` <button class="btn ${u.status === 'suspended' ? 'primary' : 'danger'} sm" data-susp="${u.id}">${u.status === 'suspended' ? 'সক্রিয় করুন' : 'সাসপেন্ড'}</button>` : ''}</td></tr>`)}</tbody></table></div>` : html`<div class="card">${empty('কোনো ব্যবহারকারী নেই।', 'users')}</div>`);
     $$('[data-role]', root).forEach((s) => s.addEventListener('change', async () => {
       const u = rows.find((x) => x.id === s.dataset.role), nr = s.value;
       if (!(await confirmBox(`${u.full_name}-এর ভূমিকা "${ROLES[nr]}" করতে চান?`, { danger: false, yes: 'পরিবর্তন করুন' }))) { s.value = u.role; return; }
@@ -87,10 +87,33 @@ sections.users = async ({ root }) => {
       const { error } = await sb.rpc('set_user_status', { p_user: u.id, p_status: to }); if (error) return toast(errMsg(error), 'err'); u.status = to; toast('হালনাগাদ হয়েছে।'); draw();
     }));
     $$('[data-enr]', root).forEach((b) => b.addEventListener('click', () => enrollModal(rows.find((x) => x.id === b.dataset.enr))));
+    $$('[data-mv]', root).forEach((b) => b.addEventListener('click', () => verifyMobileModal(rows.find((x) => x.id === b.dataset.mv), () => { draw(); })));
+    $$('[data-mu]', root).forEach((b) => b.addEventListener('click', async () => {
+      const u = rows.find((x) => x.id === b.dataset.mu);
+      if (!(await confirmBox(`${u.full_name}-এর মোবাইল যাচাই বাতিল করবেন? সে আবার যাচাই না করা পর্যন্ত ভর্তি/কেনাকাটা করতে পারবে না।`, { yes: 'বাতিল করুন' }))) return;
+      const { error } = await sb.rpc('admin_set_mobile_verified', { p_user: u.id, p_verified: false, p_method: null, p_note: 'অ্যাডমিন বাতিল করেছেন' });
+      if (error) return toast(errMsg(error), 'err'); u.mobile_verified = false; toast('যাচাই বাতিল হয়েছে।'); draw();
+    }));
   };
   $('#q', root).addEventListener('input', debounce(draw, 150)); $('#rf', root).addEventListener('change', draw);
   draw();
 };
+// Admin confirms a student's number by hand (for students without Telegram). Saved in the audit log with the method and note.
+function verifyMobileModal(u, done) {
+  openModal(html`<h3>${u.full_name} — মোবাইল নম্বর যাচাই</h3>
+    <div class="alert info mb"><b>${bn(u.mobile)}</b><br><span class="small">এই নম্বরটি যে সত্যিই এই শিক্ষার্থী বা তার অভিভাবকের, তা নিজে নিশ্চিত হয়ে তারপর যাচাই করুন।</span></div>
+    <div class="field"><label>কীভাবে নিশ্চিত হয়েছেন?</label><select id="m">
+      <option>ফোনে কল করে</option><option>সরাসরি দেখা করে</option><option>অভিভাবকের মাধ্যমে</option><option>অন্য উপায়ে</option></select></div>
+    <div class="field"><label>নোট (ঐচ্ছিক)</label><input id="n" maxlength="300" placeholder="যেমন: অভিভাবকের সাথে কথা হয়েছে"></div>
+    <p class="muted small">এই কাজটি অডিট লগে আপনার নামসহ জমা থাকবে।</p>
+    <div class="row end mt"><button class="btn ghost" data-close>বাতিল</button><button class="btn primary" id="ok">যাচাই করুন</button></div>`,
+    { onMount: (m, close) => $('#ok', m).addEventListener('click', async (e) => {
+      btnBusy(e.currentTarget, true, ' হচ্ছে…');
+      const { error } = await sb.rpc('admin_set_mobile_verified', { p_user: u.id, p_verified: true, p_method: $('#m', m).value, p_note: $('#n', m).value.trim() || null });
+      if (error) { btnBusy(e.currentTarget, false); return toast(errMsg(error), 'err'); }
+      u.mobile_verified = true; toast('নম্বর যাচাই করা হয়েছে।'); close(); done();
+    }) });
+}
 async function enrollModal(u) {
   const [cs, en] = await Promise.all([sb.from('courses').select('id,title,class_level').order('title'), sb.from('enrollments').select('id,course_id').eq('user_id', u.id)]);
   const mine = new Set((en.data || []).map((e) => e.course_id));
@@ -155,9 +178,8 @@ sections.lessonsFor = (courseId) => crudPage({
     { label: 'সময়', render: (r) => r.live_at ? fmtDT(r.live_at) : '—' }, { label: 'লাইভ রুম', render: (r) => r.kind === 'live' ? html`<a class="btn soft sm" href="#/live/${r.id}">${r.live_state === 'live' ? '● চলছে' : r.live_state === 'ended' ? 'শেষ' : 'ক্লাস চালান'}</a>` : '—' }, { label: 'ফ্রি প্রিভিউ', render: (r) => yesNo(r.is_preview) }],
   fields: [{ name: 'title', label: 'পাঠের শিরোনাম', required: true }, { name: 'kind', label: 'ধরন', type: 'select', options: [{ v: 'video', l: 'রেকর্ডেড ভিডিও' }, { v: 'live', l: 'লাইভ ক্লাস' }, { v: 'note', l: 'নোট / লিঙ্ক' }, { v: 'pdf', l: 'পিডিএফ' }, { v: 'slides', l: 'স্লাইড' }, { v: 'qbank', l: 'প্রশ্নব্যাংক / অনুশীলন' }], default: 'video', required: true },
     { name: 'section', label: 'অধ্যায় / সেকশন', hint: 'যেমন: অধ্যায় ১ – সেট' }, { name: 'file_path', label: 'ফাইল আপলোড (পিডিএফ / স্লাইড / নোট)', type: 'file', folder: 'lessons', accept: '.pdf,.ppt,.pptx,.doc,.docx,image/*', hint: 'শুধু ভর্তিকৃত শিক্ষার্থী দেখতে পাবে' }, { name: 'is_published', label: 'প্রকাশ করুন', type: 'checkbox', default: true },
-    { name: 'video_url', label: 'ভিডিও / লাইভ / নোটের লিঙ্ক', type: 'url', hint: 'রেকর্ডেড ভিডিও/নোটের লিঙ্ক। লাইভ ক্লাসে ফাঁকা রাখুন — শিক্ষক ক্লাসের সময় ক্লাসরুম থেকে ইউটিউব লাইভের লিংক বসাবেন।' },
-    { name: 'live_at', label: 'লাইভ ক্লাসের সময়', type: 'datetime', hint: 'এই সময়ে ক্লাস নিজে থেকে চালু হবে এবং শিক্ষক নোটিফিকেশন পাবেন' },
-    { name: 'live_teacher', label: 'এই লাইভ ক্লাসের শিক্ষক', type: 'select', hint: 'ফাঁকা রাখলে কোর্সের শিক্ষকই ক্লাস নেবেন', hidden: !isAdminUp(), load: async () => must(await sb.from('teachers').select('id,full_name').order('full_name')).map((t) => ({ v: t.id, l: t.full_name })) }, { name: 'recording_url', label: 'ক্লাস শেষে রেকর্ডিং লিঙ্ক (ঐচ্ছিক)', type: 'url' }, { name: 'position', label: 'ক্রম নম্বর', type: 'number', step: 1, default: 1 }, { name: 'is_preview', label: 'ভর্তি না হলেও দেখা যাবে (প্রিভিউ)', type: 'checkbox' }],
+    { name: 'video_url', label: 'ভিডিও / লাইভ / নোটের লিঙ্ক', type: 'url', hint: 'ইউটিউব, জুম, গুগল মিট বা সরাসরি .mp4 লিঙ্ক' },
+    { name: 'live_at', label: 'লাইভ ক্লাসের সময়', type: 'datetime' }, { name: 'recording_url', label: 'ক্লাস শেষে রেকর্ডিং লিঙ্ক (ঐচ্ছিক)', type: 'url' }, { name: 'position', label: 'ক্রম নম্বর', type: 'number', step: 1, default: 1 }, { name: 'is_preview', label: 'ভর্তি না হলেও দেখা যাবে (প্রিভিউ)', type: 'checkbox' }],
   defaults: () => ({ course_id: courseId }),
 });
 export const lessonsPage = (ctx) => sections.lessonsFor(ctx.params.id)(ctx);
