@@ -1,0 +1,152 @@
+// Live class room: YouTube Live video (left) + live chat (right). Starts by itself at the scheduled time.
+// Teacher: gets a notification at class time → opens this page → pastes the YouTube live link → students' video starts.
+import { html, put, icon, $, $$, errMsg, toast, must, fmtDT, bn, safeUrl, ytEmbed, btnBusy, confirmBox, openModal } from '../lib.js';
+import { sb, uid } from '../db.js';
+import { backLink } from '../components.js';
+
+const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  const p = (n) => String(n).padStart(2, '0'); return bn(h ? `${p(h)}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`); };
+const hhmm = (d) => new Date(d).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+
+export async function liveRoom({ root, params, stale }) {
+  const id = params.id;
+  let me;
+  try { me = must(await sb.rpc('live_enter', { p_lesson: id })); }
+  catch (err) { return put(root, html`${backLink('/courses')}<div class="card pad center"><p class="muted">${errMsg(err)}</p></div>`); }
+  const getLesson = async () => must(await sb.from('lessons').select('*, course:courses(id,title)').eq('id', id).eq('kind', 'live').maybeSingle());
+  let l = await getLesson();
+  if (!l) return put(root, html`${backLink('/courses')}<div class="card pad center"><p class="muted">লাইভ ক্লাস পাওয়া যায়নি।</p></div>`);
+  const host = !!me.host;
+  const timers = []; let ch = null, rtOk = false, online = 0, msgs = [], reported = false, synced = false, tickN = 0;
+  const cleanup = () => { timers.forEach(clearInterval); timers.length = 0; try { if (ch) sb.removeChannel(ch); } catch { /* ignore */ } ch = null; };
+  const every = (fn, ms) => timers.push(setInterval(() => { if (stale() || !$('#vbox')) return cleanup(); fn(); }, ms));
+  const effState = () => (l.live_state === 'scheduled' && l.live_at && new Date(l.live_at) <= Date.now() ? 'live' : l.live_state);
+  const keyOf = () => [effState(), l.video_url, l.recording_url].join('|');
+  let shown = '';
+
+  put(root, html`
+    ${backLink(host ? `/admin/lessons/${l.course_id}` : `/course/${l.course_id}`, 'কোর্সে ফিরুন')}
+    <div id="banner"></div>
+    <div class="row between wrap gap mb"><div><h2 style="margin:0">${l.title}</h2><p class="muted small" style="margin:.2rem 0 0">${l.course?.title || ''} · ${l.live_at ? fmtDT(l.live_at) : 'সময় শীঘ্রই জানানো হবে'}</p></div></div>
+    <div class="lv-grid">
+      <div class="lv-main"><div id="vbox"></div><div id="vtools"></div><div id="host"></div></div>
+      <aside class="card lv-chat"><div class="lv-chat-head"><div><b>লাইভ চ্যাট</b> <span class="lv-chip" id="chip"></span><div class="small muted" id="cstat"></div></div></div>
+        <div class="lv-msgs" id="msgs"></div>
+        <form class="lv-send" id="cf"><input class="input" id="ci" maxlength="500" autocomplete="off" placeholder="আপনার প্রশ্ন বা মেসেজ লিখুন…"><button class="btn primary sm">পাঠান</button></form>
+      </aside>
+    </div>`);
+
+  // ---------------------------------------------------------------- video + banner + host panel
+  function drawVideo() {
+    const st = effState(), stream = ytEmbed(l.video_url), rec = ytEmbed(l.recording_url), recUrl = safeUrl(l.recording_url), streamUrl = safeUrl(l.video_url);
+    let inner;
+    if (st === 'ended') inner = rec ? html`<iframe src="${rec}" title="রেকর্ডিং" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+      : html`<div class="lv-ph">${icon('video', 40)}<b>ক্লাস শেষ হয়েছে</b>${recUrl ? html`<a class="btn primary sm" target="_blank" rel="noopener" href="${recUrl}">রেকর্ডিং দেখুন</a>` : html`<span class="small">রেকর্ডিং যোগ হলে এখানে দেখা যাবে।</span>`}</div>`;
+    else if (st === 'live') inner = stream ? html`<span class="lv-badge">● Live</span><iframe id="yt" src="${stream}&autoplay=1" title="${l.title}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+      : html`<div class="lv-ph">${icon('live', 40)}<b>${host ? 'আপনার ক্লাসের সময় হয়েছে' : 'শিক্ষক শীঘ্রই লাইভ শুরু করবেন'}</b><span class="small">${host ? 'নিচে ইউটিউব লাইভের লিংক বসান।' : 'পেজটি খোলা রাখুন — শুরু হলেই এখানে ভিডিও চালু হবে।'}</span>${streamUrl && !stream ? html`<a class="btn soft sm" target="_blank" rel="noopener" href="${streamUrl}">লিংক খুলুন</a>` : ''}</div>`;
+    else inner = html`<div class="lv-ph">${icon('live', 40)}<b>ক্লাস শুরু হলে এখানে ভিডিও চালু হবে</b><span class="small">শুরু হতে বাকি: <b id="cd">${l.live_at ? clock(new Date(l.live_at) - Date.now()) : '—'}</b></span></div>`;
+    put($('#vbox'), html`<div class="lv-video">${inner}</div>`);
+    put($('#banner'), st === 'ended' ? html`<div class="lv-banner">${icon('check', 18)} এই লাইভ ক্লাস শেষ হয়েছে</div>` : '');
+    put($('#vtools'), !host && st === 'live' ? html`<div class="row end mt"><button class="btn soft sm lv-rep" id="rep" ${reported ? 'disabled' : ''}>⚠ ভিডিও চালাতে সমস্যা? রিপোর্ট করুন</button></div>` : '');
+    $('#rep')?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true; reported = true;
+      const { error } = await sb.from('content_reports').insert({ kind: 'error', target_type: 'lesson', target_id: id, target_label: l.title, reason: 'লাইভ ক্লাসের ভিডিও চালাতে সমস্যা' });
+      error ? toast(errMsg(error), 'err') : toast('রিপোর্ট পাঠানো হয়েছে, দেখা হচ্ছে।');
+    });
+    drawChatState();
+  }
+  function drawHost() {
+    if (!host) return;
+    const st = effState();
+    put($('#host'), html`<div class="card pad mt"><h4 style="margin-top:0">শিক্ষকের প্যানেল</h4>
+      <form id="sf" class="row gap wrap"><input class="input grow" id="stream" type="url" placeholder="ইউটিউব লাইভের লিংক (https://youtube.com/live/…)" value="${l.video_url || ''}"><button class="btn primary sm">${l.video_url ? 'লিংক বদলান' : '● লাইভ শুরু করুন'}</button></form>
+      <p class="small muted">ইউটিউব অ্যাপ/স্টুডিওতে লাইভ তৈরি করুন (Unlisted রাখতে পারেন), তারপর লিংকটি এখানে বসান। শিক্ষার্থীদের ভিডিও চালু হবে ও নোটিফিকেশন যাবে।</p>
+      <div class="row gap wrap mt">
+        ${st === 'live' ? html`<button class="btn danger sm" id="end">ক্লাস শেষ করুন</button>` : st === 'ended' ? html`<button class="btn soft sm" id="restart">আবার চালু করুন</button>` : html`<button class="btn soft sm" id="startnow">এখনই ক্লাস শুরু করুন</button>`}
+        <button class="btn soft sm" id="remind">⏰ রিমাইন্ডার পাঠান</button><button class="btn soft sm" id="att">${icon('check', 16)} হাজিরা দেখুন</button></div>
+      <form id="recf" class="row gap wrap mt"><input class="input grow" id="rec" type="url" placeholder="রেকর্ডিং লিংক (ক্লাস শেষে লাইভের লিংকই নিজে থেকে বসে যায়)" value="${l.recording_url || ''}"><button class="btn soft sm">রেকর্ডিং সংরক্ষণ</button></form></div>`);
+    $('#sf').addEventListener('submit', async (e) => { e.preventDefault(); const b = $('button', e.currentTarget);
+      btnBusy(b, true, ' অপেক্ষা করুন…');
+      try { must(await sb.rpc('live_set_stream', { p_lesson: id, p_url: $('#stream').value })); await refresh(true); toast($('#stream').value.trim() ? 'লাইভ চালু হয়েছে, শিক্ষার্থীদের জানানো হয়েছে।' : 'লিংক সরানো হয়েছে।'); } catch (err) { toast(errMsg(err), 'err'); btnBusy(b, false); } });
+    const setState = (st2, msg) => async (e) => { const b = e.currentTarget; btnBusy(b, true, ' অপেক্ষা করুন…');
+      try { must(await sb.rpc('live_set_state', { p_lesson: id, p_state: st2 })); await refresh(true); toast(msg); } catch (err) { toast(errMsg(err), 'err'); btnBusy(b, false); } };
+    $('#end')?.addEventListener('click', async (e) => { const b = e.currentTarget; if (await confirmBox('ক্লাস শেষ করবেন? লাইভ লিংকটি রেকর্ডিং হিসেবে থেকে যাবে।', { yes: 'হ্যাঁ, শেষ করুন' })) setState('ended', 'ক্লাস শেষ হয়েছে।')({ currentTarget: b }); });
+    $('#restart')?.addEventListener('click', setState('live', 'ক্লাস আবার চালু হয়েছে।'));
+    $('#startnow')?.addEventListener('click', setState('live', 'ক্লাস শুরু হয়েছে।'));
+    $('#remind')?.addEventListener('click', async (e) => {
+      if (!(await confirmBox('ভর্তি হওয়া সব শিক্ষার্থীকে রিমাইন্ডার নোটিফিকেশন পাঠাবেন?', { yes: 'পাঠান', danger: false }))) return;
+      const b = e.currentTarget; btnBusy(b, true, ' পাঠানো হচ্ছে…');
+      try { const n = must(await sb.rpc('live_remind_now', { p_lesson: id })); toast(`${bn(n)} জনকে রিমাইন্ডার পাঠানো হয়েছে।`); } catch (err) { toast(errMsg(err), 'err'); }
+      btnBusy(b, false); });
+    $('#att')?.addEventListener('click', attendance);
+    $('#recf').addEventListener('submit', async (e) => { e.preventDefault();
+      try { must(await sb.rpc('live_set_recording', { p_lesson: id, p_url: $('#rec').value })); await refresh(true); toast('রেকর্ডিং লিংক সংরক্ষিত হয়েছে।'); } catch (err) { toast(errMsg(err), 'err'); } });
+  }
+  async function attendance() {
+    try {
+      const rows = must(await sb.rpc('live_attendance_list', { p_lesson: id })); const present = rows.filter((r) => r.present).length;
+      openModal(html`<h3>হাজিরা — ${bn(present)}/${bn(rows.length)} জন উপস্থিত</h3>
+        <div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="table"><thead><tr><th>নাম</th><th>অবস্থা</th><th>সময়</th></tr></thead><tbody>
+        ${rows.map((r) => html`<tr><td>${r.full_name}</td><td><span class="badge ${r.present ? 'free' : 'err'}">${r.present ? 'উপস্থিত' : 'অনুপস্থিত'}</span></td><td>${r.present ? `${bn(r.minutes)} মিনিট` : '—'}</td></tr>`)}</tbody></table></div>
+        <div class="row end gap mt"><button class="btn soft" id="csv">CSV ডাউনলোড</button><button class="btn ghost" data-close>বন্ধ করুন</button></div>`, {
+        wide: true, onMount: (m) => $('#csv', m).addEventListener('click', () => {
+          const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+          const csv = '﻿' + [['নাম', 'মোবাইল', 'অবস্থা', 'মিনিট'], ...rows.map((r) => [r.full_name, r.mobile, r.present ? 'উপস্থিত' : 'অনুপস্থিত', r.minutes])].map((x) => x.map(q).join(',')).join('\n');
+          const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'attendance.csv' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }) });
+    } catch (err) { toast(errMsg(err), 'err'); }
+  }
+
+  // ---------------------------------------------------------------- chat
+  const canChat = () => host || effState() === 'live';
+  function drawChatState() {
+    const ci = $('#ci'); if (ci) { ci.disabled = !canChat(); ci.placeholder = canChat() ? 'আপনার প্রশ্ন বা মেসেজ লিখুন…' : 'ক্লাস চলার সময় চ্যাট করা যাবে'; }
+    const chip = $('#chip'); if (chip) { chip.textContent = rtOk ? 'সংযুক্ত' : 'সংযোগ হচ্ছে…'; chip.className = 'lv-chip' + (rtOk ? ' on' : ''); }
+    const cs = $('#cstat'); if (cs) cs.textContent = `${bn(msgs.length)} বার্তা${online ? ` · ${bn(online)} জন অনলাইন` : ''}`;
+  }
+  function drawMsgs() {
+    const box = $('#msgs'); if (!box) return;
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    put(box, msgs.length ? html`${msgs.map((m) => html`<div class="lv-msg ${m.is_staff ? 'staff' : ''}"><div class="lv-mh"><b>${m.author}</b>${m.is_staff ? html`<span class="lv-tag">শিক্ষক</span>` : ''}<span class="muted small">${hhmm(m.created_at)}</span>${host ? html`<button class="lv-del" data-del="${m.id}" aria-label="মুছুন" title="মুছুন">×</button>` : ''}</div><p>${m.body}</p></div>`)}`
+      : html`<p class="muted center small" style="margin-top:2rem">এখনো কোনো মেসেজ নেই।</p>`);
+    if (near) box.scrollTop = box.scrollHeight;
+    $$('[data-del]', box).forEach((b) => b.addEventListener('click', async () => { const { error } = await sb.rpc('live_chat_delete', { p_msg: b.dataset.del }); if (error) return toast(errMsg(error), 'err'); await fetchMsgs(); }));
+    drawChatState();
+  }
+  async function fetchMsgs() {
+    const { data } = await sb.from('live_chat').select('*').eq('lesson_id', id).order('created_at', { ascending: false }).limit(200);
+    if (data) { msgs = data.slice().reverse(); drawMsgs(); }
+  }
+  $('#cf').addEventListener('submit', async (e) => {
+    e.preventDefault(); const ci = $('#ci'), v = ci.value.trim(); if (!v) return;
+    const { error } = await sb.rpc('live_chat_send', { p_lesson: id, p_body: v });
+    if (error) return toast(errMsg(error), 'err');
+    ci.value = ''; await fetchMsgs();
+  });
+  try {
+    if (sb.channel) {
+      ch = sb.channel('lv-' + id, { config: { presence: { key: uid() } } });
+      ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_chat', filter: `lesson_id=eq.${id}` }, (p) => { if (p.new && !msgs.some((m) => m.id === p.new.id)) { msgs = [...msgs, p.new]; drawMsgs(); } })
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'live_chat' }, (p) => { if (p.old?.id) { msgs = msgs.filter((m) => m.id !== p.old.id); drawMsgs(); } })
+        .on('presence', { event: 'sync' }, () => { online = Object.keys(ch.presenceState?.() || {}).length; drawChatState(); })
+        .subscribe((s) => { rtOk = s === 'SUBSCRIBED'; if (rtOk) ch.track?.({ t: Date.now() }); drawChatState(); });
+    }
+  } catch { /* polling below keeps the chat working */ }
+
+  // ---------------------------------------------------------------- state refresh
+  async function refresh(force) {
+    const next = await getLesson(); if (!next) return;
+    l = next; const k = keyOf();
+    if (force || k !== shown) { shown = k; drawVideo(); drawHost(); }
+  }
+  drawVideo(); drawHost(); shown = keyOf(); await fetchMsgs();
+  every(async () => {                                       // 1-second tick: countdown, then start the class on time
+    const cd = $('#cd'); if (cd && l.live_at) {
+      const left = new Date(l.live_at) - Date.now(); cd.textContent = clock(left);
+      if (left <= 0 && !synced) { synced = true; try { await sb.rpc('live_sync'); } catch { /* ignore */ } await refresh(true); }
+    }
+  }, 1000);
+  every(() => { refresh(false); }, 8000);
+  every(() => { tickN += 1; if (!rtOk || tickN % 4 === 0) fetchMsgs(); }, 5000);
+  every(async () => { if (!host && effState() === 'live' && l.video_url && !document.hidden) { const { data } = await sb.rpc('live_ping', { p_lesson: id }); if (data === false) refresh(true); } }, 30000);
+}
