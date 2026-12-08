@@ -4,7 +4,7 @@ import { sb, uid, getSetting, uploadFile } from '../db.js';
 import { statusBadge } from '../components.js';
 import { downloadCSV } from '../pages/admin-core.js';
 import { reg } from './registry.js';
-import { PERMS, EDIT_ROLES, toggleable } from '../perms.js';
+import { PERMS, EDIT_ROLES, toggleable, grantable } from '../perms.js';
 import { ADMIN_NAV } from '../router.js';
 import { tabbed, promptNote, modLog } from './helpers.js';
 
@@ -79,6 +79,10 @@ reg('roles', async ({ root }) => {
   const mark = (v) => v ? html`<span class="badge ok">✓</span>` : html`<span class="muted">—</span>`;
   const cell = (perm, r, i) => {
     const on = perm.def[i] === 1;
+    if (installed && grantable(perm, r) && saved[r + ':' + perm.k] !== undefined) {
+      const g = saved[r + ':' + perm.k] === true;
+      return html`<td><label class="switch" title="${g ? 'বাড়তি অনুমতি চালু — বন্ধ করতে চাপুন' : 'এই ভূমিকার নেই — চালু করে অনুমতি দিন'}"><input type="checkbox" data-p="${perm.k}" data-r="${r}" ${g ? 'checked' : ''}><i></i></label></td>`;
+    }
     if (!installed || !on || !toggleable(perm, r) || !reaches(perm, r)) return html`<td>${mark(on)}${on ? html` <span class="muted small" title="ডেটাবেস নিয়মে নির্ধারিত — এখান থেকে বন্ধ করা যায় না">🔒</span>` : ''}</td>`;
     const v = saved[r + ':' + perm.k] !== false;
     return html`<td><label class="switch" title="${v ? 'চালু — বন্ধ করতে চাপুন' : 'বন্ধ — চালু করতে চাপুন'}"><input type="checkbox" data-p="${perm.k}" data-r="${r}" ${v ? 'checked' : ''}><i></i></label></td>`;
@@ -94,7 +98,7 @@ reg('roles', async ({ root }) => {
     <div class="row between wrap mb"><span class="muted small">সুইচ চালু = ঐ ভূমিকা সংশ্লিষ্ট পেজ খুলতে পারবে। বন্ধ করলে মেনুতে আর দেখা যাবে না এবং লিংকে ঢুকলেও আটকে যাবে।</span>
       ${installed ? html`<button class="btn soft sm" id="reset" type="button">সব ডিফল্টে ফিরুন</button>` : ''}</div>
     <div class="table-wrap"><table><thead><tr><th>অনুমতি</th><th>সুপার অ্যাডমিন</th><th>অ্যাডমিন</th><th>মডারেটর</th><th>শিক্ষক</th><th>শিক্ষার্থী</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="alert info mt"><b>🔒 লক করা ঘর</b> ডেটাবেসের নিরাপত্তা নিয়মে (RLS) নির্ধারিত, এখান থেকে বদলায় না। সুইচ দিয়ে শুধু বন্ধ করা যায় — ডেটাবেস যা অনুমতি দেয় তার বেশি কাউকে দেওয়া যায় না। সুপার অ্যাডমিন সবসময় সবকিছু পান। প্রতিটি পরিবর্তন <a href="#/admin/audit">অডিট লগে</a> জমা হয়। ভূমিকা বদলাতে <a href="#/admin/users">ব্যবহারকারী</a> পেজে যান।</div>`);
+    <div class="alert info mt"><b>সুইচ ও লক:</b> যেসব ঘরে সুইচ আছে সেখানে চালু/বন্ধ করা যায়। যে ঘর ফাঁকা (—) ছিল সেখানে সুইচ চালু করলে ঐ ভূমিকাকে <b>বাড়তি অনুমতি</b> দেওয়া হয় (ডেটাবেসেও কার্যকর হয়)। <b>🔒 লক করা ঘর</b> ডেটাবেসের নিরাপত্তা নিয়মে নির্ধারিত। ভূমিকা পরিবর্তন, ব্যবহারকারী সাসপেন্ড, ব্র্যান্ডিং/সিস্টেম আর অন্যের কোর্স সম্পাদনা নিরাপত্তার জন্য কাউকে দেওয়া যায় না। সুপার অ্যাডমিন সবসময় সবকিছু পান। প্রতিটি পরিবর্তন অডিট লগে জমা হয়।</div>`);
   $$('input[data-p]', root).forEach((cb) => cb.addEventListener('change', async () => {
     cb.disabled = true;
     const { error } = await sb.rpc('set_role_permission', { p_perm: cb.dataset.p, p_role: cb.dataset.r, p_allowed: cb.checked });
