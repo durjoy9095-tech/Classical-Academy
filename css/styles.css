@@ -299,3 +299,4 @@ ol li{margin-bottom:.4rem}
 .lv-del:hover{color:#dc2626}
 .lv-send{display:flex;gap:.5rem;padding:.6rem;border-top:1px solid var(--line,#e5e7eb)}
 .lv-send .input{flex:1}
+.spin.dark{border-color:var(--p100);border-top-color:var(--p600)}
