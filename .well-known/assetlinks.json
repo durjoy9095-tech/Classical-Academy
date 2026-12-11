@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.workers.durjoy9095.classical_academy.twa",
+    "sha256_cert_fingerprints": ["41:7A:76:27:FA:B8:67:A2:30:25:AB:25:0B:D4:77:FA:A1:7E:59:30:7F:15:04:47:E1:2B:7C:EA:B1:3E:4B:B5"]
+  }
+}]
