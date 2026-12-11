@@ -1,13 +1,27 @@
 {
+  "id": "/",
   "name": "Classical Academy",
   "short_name": "Classical Academy",
+  "description": "Classical Academy — ষষ্ঠ থেকে দশম শ্রেণির অনলাইন শিক্ষা",
   "lang": "bn",
-  "start_url": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#6d28d9",
   "icons": [
-    { "src": "img/logo-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "img/logo-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "img/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
