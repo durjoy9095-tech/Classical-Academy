@@ -107,7 +107,7 @@ async function applyBranding() {
     const b = await getSetting('branding'); const r = document.documentElement.style;
     if (/^#[0-9a-f]{6}$/i.test(b.primary || '')) { r.setProperty('--p600', b.primary); r.setProperty('--p700', b.primary); }
     if (/^#[0-9a-f]{6}$/i.test(b.dark || '')) { r.setProperty('--p900', b.dark); r.setProperty('--p800', b.dark); }
-    if (b.site_name) document.title = b.site_name;
+    if (b.site_name) document.title = (b.tagline && b.tag_title !== false) ? `${b.site_name} | ${b.tagline}` : b.site_name;
     if (b.favicon_url && /^https:\/\//.test(b.favicon_url)) { let l = document.querySelector('link[rel~=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); } l.href = b.favicon_url; }
   } catch { /* defaults stay */ }
 }
