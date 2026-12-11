@@ -300,3 +300,8 @@ ol li{margin-bottom:.4rem}
 .lv-send{display:flex;gap:.5rem;padding:.6rem;border-top:1px solid var(--line,#e5e7eb)}
 .lv-send .input{flex:1}
 .spin.dark{border-color:var(--p100);border-top-color:var(--p600)}
+
+.tagline{margin:.25rem 0 0;font-weight:600}.tagline[hidden]{display:none}
+.hero-body .tagline{font-size:1.15rem;opacity:.95}.brand-top .tagline{color:var(--p600);font-size:.95rem}
+.footer-dark .tagline{opacity:.85;font-size:.9rem;margin-top:.35rem}
+.field .check{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}.field .check input{width:auto}
