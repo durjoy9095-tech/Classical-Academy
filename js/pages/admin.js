@@ -11,6 +11,7 @@ const opt = (map) => Object.entries(map).map(([v, l]) => ({ v, l }));
 const classOpts = Object.entries(CLASS_LABELS).map(([v, l]) => ({ v, l }));
 const groupOpts = opt(GROUPS);
 const subjectOpts = async () => must(await sb.from('subjects').select('id,name,class_level').order('class_level').order('name')).map((s) => ({ v: s.id, l: `${s.name}${s.class_level ? ' (' + classLabel(s.class_level) + ')' : ''}` }));
+const courseOpts = async () => must(await sb.from('courses').select('id,title,class_level').order('class_level').order('title')).map((c) => ({ v: c.id, l: `${c.title}${c.class_level ? ' (' + classLabel(c.class_level) + ')' : ''}` }));
 const teacherOpts = async () => must(await sb.from('teachers').select('id,full_name').order('full_name')).map((t) => ({ v: t.id, l: t.full_name }));
 let myTeacherCache = null;
 async function myTeacher() {
@@ -203,18 +204,18 @@ export async function courseStudents({ root, params }) {
 sections.exams = async (ctx) => {
   const admin = isAdminUp();
   return crudPage({
-    title: 'পরীক্ষা', table: 'exams', select: '*, subject:subjects(name)', search: (r) => r.title, modify: (q) => admin ? q : q.eq('created_by', uid()),
+    title: 'পরীক্ষা', table: 'exams', select: '*, subject:subjects(name), course:courses(title)', search: (r) => r.title, modify: (q) => admin ? q : q.eq('created_by', uid()),
     columns: [{ label: 'পরীক্ষা', render: (r) => html`<b>${r.title}</b><br><span class="muted small">${classLabel(r.class_level)}${r.group_name ? ' · ' + groupLabel(r.group_name) : ''} · ${r.subject?.name || ''}</span>` },
-      { label: 'ধরন', render: (r) => EXAM_KINDS[r.kind] }, { label: 'সময়সূচি', render: (r) => html`${r.start_at ? fmtDT(r.start_at) : 'যেকোনো সময়'}${r.end_at ? html`<br><span class="muted small">শেষ: ${fmtDT(r.end_at)}</span>` : ''}` },
+      { label: 'ধরন', render: (r) => EXAM_KINDS[r.kind] }, { label: 'কাদের জন্য', render: (r) => r.for_all ? 'সব শিক্ষার্থী' : r.course?.title ? html`${r.course.title}<br><span class="muted small">শুধু কোর্সের শিক্ষার্থী</span>` : html`<span style="color:var(--warn,#b45309)">⚠ কেউ পাবে না</span>` }, { label: 'সময়সূচি', render: (r) => html`${r.start_at ? fmtDT(r.start_at) : 'যেকোনো সময়'}${r.end_at ? html`<br><span class="muted small">শেষ: ${fmtDT(r.end_at)}</span>` : ''}` },
       { label: 'সময়/মান', render: (r) => html`${bn(r.duration_minutes)} মি. / ${num(r.total_marks)}` }, { label: 'অবস্থা', render: (r) => pub(r.is_published) }],
     extra: (r) => html`<a class="btn primary sm" href="#/admin/questions/${r.id}">প্রশ্ন</a> <a class="btn soft sm" href="#/admin/results?exam=${r.id}">ফলাফল</a> `,
     fields: [{ name: 'title', label: 'পরীক্ষার নাম', required: true }, { name: 'class_level', label: 'শ্রেণি', type: 'select', options: classOpts, int: true, required: true },
       { name: 'group_name', label: 'বিভাগ', type: 'select', options: groupOpts, hint: 'সবার জন্য ফাঁকা রাখুন' }, { name: 'subject_id', label: 'বিষয়', type: 'select', load: subjectOpts },
       { name: 'kind', label: 'ধরন', type: 'select', options: opt(EXAM_KINDS), default: 'mcq', required: true }, { name: 'duration_minutes', label: 'সময় (মিনিট)', type: 'number', min: 1, step: 1, default: 30, required: true },
       { name: 'start_at', label: 'শুরুর সময়', type: 'datetime' }, { name: 'end_at', label: 'শেষ সময় (এর পর শুরু করা যাবে না)', type: 'datetime' },
-      { name: 'pass_marks', label: 'পাস নম্বর', type: 'number', min: 0, default: 0 }, { name: 'randomize', label: 'প্রশ্নের ক্রম এলোমেলো করুন (প্রতি শিক্ষার্থীর জন্য আলাদা)', type: 'checkbox' }, { name: 'ai_grading', label: 'লিখিত/সৃজনশীল উত্তর জমা দেওয়ামাত্র এআই দিয়ে নম্বর দিন (শিক্ষক পরে বদলাতে পারবেন)', type: 'checkbox', default: true }, { name: 'is_published', label: 'শিক্ষার্থীদের জন্য প্রকাশ করুন', type: 'checkbox' }],
+      { name: 'pass_marks', label: 'পাস নম্বর', type: 'number', min: 0, default: 0 }, { name: 'randomize', label: 'প্রশ্নের ক্রম এলোমেলো করুন (প্রতি শিক্ষার্থীর জন্য আলাদা)', type: 'checkbox' }, { name: 'ai_grading', label: 'লিখিত/সৃজনশীল উত্তর জমা দেওয়ামাত্র এআই দিয়ে নম্বর দিন (শিক্ষক পরে বদলাতে পারবেন)', type: 'checkbox', default: true }, { name: 'course_id', label: 'কোন কোর্সের শিক্ষার্থীরা পরীক্ষা দেখবে ও দিতে পারবে', type: 'select', load: courseOpts, hint: 'শুধু ওই কোর্সে ভর্তি শিক্ষার্থীরা পাবে' }, { name: 'for_all', label: 'সব শিক্ষার্থীর জন্য — কোর্সে ভর্তি না থাকলেও দেখবে', type: 'checkbox' }, { name: 'is_published', label: 'শিক্ষার্থীদের জন্য প্রকাশ করুন', type: 'checkbox' }],
     defaults: () => ({ created_by: uid() }),
-    validate: (p) => { if (p.start_at && p.end_at && new Date(p.end_at) <= new Date(p.start_at)) throw new Error('শেষ সময় শুরুর সময়ের পরে হতে হবে।'); },
+    validate: (p) => { if (!p.for_all && !p.course_id) throw new Error('কোর্স বেছে নিন, অথবা "সব শিক্ষার্থীর জন্য" টিক দিন।'); if (p.start_at && p.end_at && new Date(p.end_at) <= new Date(p.start_at)) throw new Error('শেষ সময় শুরুর সময়ের পরে হতে হবে।'); },
   })(ctx);
 };
 
