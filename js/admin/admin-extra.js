@@ -119,7 +119,12 @@ reg('branding', async ({ root }) => {
   const b = await getSetting('branding');
   put(root, html`<h2 class="page-title">ব্র্যান্ডিং</h2><form id="f" class="card pad"><div class="form-grid">
     <div class="field"><label>সাইটের নাম</label><input name="site_name" value="${b.site_name || 'Classical Academy'}" maxlength="60" required></div>
-    <div class="field"><label>ট্যাগলাইন</label><input name="tagline" value="${b.tagline || ''}" maxlength="120"></div>
+    <div class="field"><label>ট্যাগলাইন</label><input name="tagline" value="${b.tagline || ''}" maxlength="120" placeholder="যেমন: শিখি, জানি, এগিয়ে যাই"></div>
+    <div class="field"><label>ট্যাগলাইন কোথায় দেখাবে</label>
+      <label class="check"><input type="checkbox" name="tag_home" ${b.tag_home !== false ? 'checked' : ''}> হোম পেজের ওপরে</label>
+      <label class="check"><input type="checkbox" name="tag_auth" ${b.tag_auth !== false ? 'checked' : ''}> লগইন / রেজিস্ট্রেশন পেজে</label>
+      <label class="check"><input type="checkbox" name="tag_footer" ${b.tag_footer !== false ? 'checked' : ''}> ফুটারে</label>
+      <label class="check"><input type="checkbox" name="tag_title" ${b.tag_title !== false ? 'checked' : ''}> ব্রাউজার ট্যাবের নামে</label></div>
     <div class="field"><label>প্রধান রং</label><input name="primary" type="color" value="${b.primary || '#5633A5'}"></div>
     <div class="field"><label>গাঢ় রং</label><input name="dark" type="color" value="${b.dark || '#291858'}"></div>
     <div class="field"><label>লোগো (ছবি)</label><input name="logo_file" type="file" accept="image/*">${safeUrl(b.logo_url) ? html`<img src="${safeUrl(b.logo_url)}" alt="" style="height:48px;margin-top:8px">` : ''}</div>
@@ -129,7 +134,7 @@ reg('branding', async ({ root }) => {
     e.preventDefault(); const btn = $('button[type=submit]', e.target); btnBusy(btn, true, ' সংরক্ষণ হচ্ছে…');
     try {
       const fd = new FormData(e.target); const v = Object.fromEntries([...fd.entries()].filter(([, x]) => typeof x === 'string'));
-      const next = { ...b, site_name: v.site_name.trim(), tagline: v.tagline.trim(), primary: v.primary, dark: v.dark };
+      const next = { ...b, site_name: v.site_name.trim(), tagline: v.tagline.trim(), tag_home: fd.has('tag_home'), tag_auth: fd.has('tag_auth'), tag_footer: fd.has('tag_footer'), tag_title: fd.has('tag_title'), primary: v.primary, dark: v.dark };
       const lf = fd.get('logo_file'), ff = fd.get('fav_file');
       if (lf && lf.size) next.logo_url = await uploadFile('public-media', lf, 'branding');
       if (ff && ff.size) next.favicon_url = await uploadFile('public-media', ff, 'branding');
