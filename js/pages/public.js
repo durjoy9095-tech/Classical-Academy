@@ -7,7 +7,21 @@ const ENABLE_GOOGLE = CFG.ENABLE_GOOGLE, GOOGLE_CLIENT_ID = CFG.GOOGLE_CLIENT_ID
 import { navigate } from '../router.js';
 import { courseCard, teacherCard } from '../components.js';
 
-const FOOTER = html`<footer class="footer-dark">© ২০২৬ Classical Academy. All rights reserved.</footer>`;
+const FOOTER = html`<footer class="footer-dark">© ২০২৬ Classical Academy. All rights reserved.<p class="tagline tag-foot" data-tag="footer" hidden></p></footer>`;
+
+// Tagline from Admin → ব্র্যান্ডিং, shown only in the places the admin ticked (home / login pages / footer).
+let _brandP;
+export const brandOnce = () => _brandP || (_brandP = getSetting('branding').catch(() => ({})));
+export async function fillTagline() {
+  const b = await brandOnce(), t = (b.tagline || '').trim();
+  document.querySelectorAll('[data-tag]').forEach((el) => {
+    const on = !!t && b['tag_' + el.dataset.tag] !== false;
+    if (el.textContent !== (on ? t : '')) el.textContent = on ? t : '';
+    el.hidden = !on;
+  });
+}
+{ let busy = false; const fire = () => { if (busy) return; busy = true; setTimeout(async () => { await fillTagline(); busy = false; }, 30); };
+  if (typeof MutationObserver !== 'undefined' && document.body) new MutationObserver(fire).observe(document.body, { childList: true, subtree: true }); }
 const enDigits = (s) => String(s).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
 const BD_MOBILE = /^(?:\+?88)?01[3-9]\d{8}$/;
 
@@ -54,6 +68,7 @@ export async function welcome({ root, query }) {
       ${preview ? html`<div class="alert info" style="margin:8px 16px">প্রিভিউ মোড — এটি এখনো প্রকাশিত নয়।</div>` : ''}
       <div class="hero-body">
         <h1>${w.hero_title || 'ক্লাসিক্যাল একাডেমি'}</h1>
+        <p class="tagline tag-hero" data-tag="home" hidden></p>
         <p>${w.hero_subtitle || ''}</p>
         <p>${w.intro || ''}</p>
         <div class="hero-cta">${dest ? html`<a class="btn white" href="${dest}">ড্যাশবোর্ডে যান ${icon('arrow', 18)}</a>`
@@ -98,7 +113,7 @@ export async function welcome({ root, query }) {
 
 // ------------------------------------------------------------------ shared bits
 const authShell = (title, sub, body) => html`<div class="auth-page"><div class="card auth-card pad">
-  <div class="brand-top"><a href="#/">${logoMark('lg')}</a><h1>${title}</h1>${sub ? html`<p class="muted">${sub}</p>` : ''}</div>${body}</div></div>`;
+  <div class="brand-top"><a href="#/">${logoMark('lg')}</a><h1>${title}</h1><p class="tagline tag-auth" data-tag="auth" hidden></p>${sub ? html`<p class="muted">${sub}</p>` : ''}</div>${body}</div></div>`;
 
 const pwField = (name, label, auto = 'current-password') => html`<div class="field"><label for="${name}">${label}</label>
   <div class="pw-wrap"><input id="${name}" name="${name}" type="password" autocomplete="${auto}" required minlength="8">
