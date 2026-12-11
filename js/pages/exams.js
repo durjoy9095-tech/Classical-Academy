@@ -101,8 +101,7 @@ export async function takeExam({ root, params, stale }) {
     const cleanup = () => { clearInterval(timer); window.removeEventListener('beforeunload', leave); };
 
     put(root, html`<div class="exam-bar"><div><b>${ex.title}</b><div class="small muted">${bn(qs.length)} টি প্রশ্ন</div></div><div class="timer" id="timer">--:--</div></div>
-      <form id="exam">${qs.length ? qs.map((q, i) => html`<div class="card q"><div><span class="qn">${bn(i + 1)}</span><b>${q.body}</b> <span class="badge">${num(q.marks)} নম্বর</span></div>
-        ${safeUrl(q.image_url) ? html`<a class="q-img-link" href="${safeUrl(q.image_url)}" target="_blank" rel="noopener"><img class="q-img" src="${safeUrl(q.image_url)}" alt="উদ্দীপকের ছবি" loading="lazy"></a>` : ''}
+      <form id="exam">${qs.length ? qs.map((q, i) => html`<div class="card q">${safeUrl(q.image_url) ? html`<a class="q-img-link" href="${safeUrl(q.image_url)}" target="_blank" rel="noopener"><img class="q-img" src="${safeUrl(q.image_url)}" alt="উদ্দীপকের ছবি" loading="lazy"></a>` : ''}<div><span class="qn">${bn(i + 1)}</span><b>${q.body}</b> <span class="badge">${num(q.marks)} নম্বর</span></div>
         ${q.kind === 'mcq' ? (q.options || []).map((o, k) => html`<label class="opt"><input type="radio" name="${q.id}" value="${k}" ${answers[q.id] === k ? 'checked' : ''}><span>${o}</span></label>`)
           : html`<textarea name="${q.id}" class="mt" placeholder="এখানে উত্তর লিখুন… (অথবা খাতায় লিখে নিচে ছবি আপলোড করুন)" rows="5">${answers[q.id] || ''}</textarea>
             <div class="mt" data-ph="${q.id}"><label class="btn soft sm" style="cursor:pointer">${icon('file', 16)} উত্তরের ছবি যোগ করুন<input type="file" accept="image/*" multiple hidden data-pick="${q.id}"></label>
@@ -210,8 +209,7 @@ export async function result({ root, params, stale = () => false }) {
       ${graded && a.written_score != null && Number(a.written_score) > 0 ? html`<p class="muted small">এমসিকিউ: ${num(a.mcq_score)} · লিখিত: ${num(a.written_score)}</p>` : ''}
       ${byAi ? html`<p class="small muted">🤖 লিখিত অংশের নম্বর এআই দিয়েছে। নম্বর নিয়ে আপত্তি থাকলে <a href="#/profile/support">শিক্ষককে জানান</a> — তিনি আবার দেখবেন।${examOpen ? ' প্রশ্নভিত্তিক নম্বর ও মন্তব্য পরীক্ষার সময় শেষ হলে দেখা যাবে।' : ''}</p>` : ''}</div>
     ${review.length ? html`<div class="section"><h2>উত্তরপত্র পর্যালোচনা</h2>${review.map((q, i) => { const mine = a.answers?.[q.id];
-      return html`<div class="card q"><span class="qn">${bn(i + 1)}</span><b>${q.body}</b> <span class="badge">${num(q.marks)} নম্বর</span>
-        ${safeUrl(q.image_url) ? html`<a class="q-img-link" href="${safeUrl(q.image_url)}" target="_blank" rel="noopener"><img class="q-img" src="${safeUrl(q.image_url)}" alt="উদ্দীপকের ছবি" loading="lazy"></a>` : ''}
+      return html`<div class="card q">${safeUrl(q.image_url) ? html`<a class="q-img-link" href="${safeUrl(q.image_url)}" target="_blank" rel="noopener"><img class="q-img" src="${safeUrl(q.image_url)}" alt="উদ্দীপকের ছবি" loading="lazy"></a>` : ''}<span class="qn">${bn(i + 1)}</span><b>${q.body}</b> <span class="badge">${num(q.marks)} নম্বর</span>
         ${q.kind === 'mcq' ? (q.options || []).map((o, k) => html`<div class="opt ${k === q.correct_index ? 'right' : (k === mine ? 'wrong' : '')}">${k === q.correct_index ? '✓' : k === mine ? '✗' : '○'} ${o}${k === mine ? html` <span class="badge">আপনার উত্তর</span>` : ''}</div>`)
           : html`<div class="opt" style="display:block"><div class="small muted">আপনার উত্তর:</div>${mine ? html`<div style="white-space:pre-line">${mine}</div>` : (a.answers?.['img:' + q.id] || []).length ? html`<i class="muted">হাতের লেখার ছবি জমা দিয়েছেন</i>` : html`<i class="muted">উত্তর দেননি</i>`}</div>
             ${q.ai ? html`<div class="alert info" style="margin:.5rem 0 0"><b>🤖 প্রাপ্ত নম্বর: ${num(q.ai.score)} / ${num(q.marks)}</b>${q.ai.feedback ? html`<div class="small" style="white-space:pre-line">${q.ai.feedback}</div>` : ''}</div>` : ''}`}
@@ -244,4 +242,4 @@ export async function result({ root, params, stale = () => false }) {
 
   draw();
   if (a.status === 'submitted' && a.exam.ai_grading && ['pending', 'grading', 'failed'].includes(a.ai_status)) grade();
-}
+      }
