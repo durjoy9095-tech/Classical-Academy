@@ -305,3 +305,4 @@ ol li{margin-bottom:.4rem}
 .hero-body .tagline{font-size:1.15rem;opacity:.95}.brand-top .tagline{color:var(--p600);font-size:.95rem}
 .footer-dark .tagline{opacity:.85;font-size:.9rem;margin-top:.35rem}
 .field .check{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}.field .check input{width:auto}
+.q-img-link{display:block;margin:.6rem 0}.q-img{max-width:100%;max-height:360px;border-radius:12px;border:1px solid var(--line,#e5e7eb);display:block;background:#fff}
