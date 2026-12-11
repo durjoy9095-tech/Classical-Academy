@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://classical-academy.durjoy9095.workers.dev/sitemap.xml
