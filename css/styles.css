@@ -306,3 +306,10 @@ ol li{margin-bottom:.4rem}
 .footer-dark .tagline{opacity:.85;font-size:.9rem;margin-top:.35rem}
 .field .check{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}.field .check input{width:auto}
 .q-img-link{display:block;margin:.6rem 0}.q-img{max-width:100%;max-height:360px;border-radius:12px;border:1px solid var(--line,#e5e7eb);display:block;background:#fff}
+
+.reader{position:fixed;inset:0;z-index:9999;background:#2b2b33;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+.reader-bar{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#fff}.reader-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reader-body{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;align-items:center;gap:10px;-webkit-touch-callout:none}
+.reader-page{background:#fff;max-width:100%;height:auto;box-shadow:0 2px 12px rgba(0,0,0,.35);pointer-events:none}
+.reader-msg{color:#fff;padding:2rem;text-align:center}body.reading{overflow:hidden}
+@media print{.reader{display:none!important}body.reading *{visibility:hidden}}
