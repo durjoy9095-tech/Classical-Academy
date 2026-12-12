@@ -115,8 +115,12 @@ export async function uploadFile(bucket, file, folder = '') {
   const path = `${folder ? folder + '/' : ''}${Date.now()}-${safeName(file.name)}`;
   const MB = file.size / 1048576;
   if (MB > 50) throw new Error(`ফাইলটি ${Math.ceil(MB)} MB — ৫০ MB-এর বেশি আপলোড করা যায় না। ফাইল ছোট (কমপ্রেস) করে আবার দিন।`);
+  // read the file into memory first: files picked from Drive / a cloud "Documents" provider often cannot be streamed by the browser
+  let body;
+  try { body = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }); }
+  catch { throw new Error('ফাইলটি পড়া যাচ্ছে না। ফাইলটি আগে ফোন/ট্যাবলেটে ডাউনলোড করে (Drive বা অনলাইন থেকে সরাসরি নয়) আবার বাছুন।'); }
   let error;
-  try { ({ error } = await sb.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type || undefined })); }
+  try { ({ error } = await sb.storage.from(bucket).upload(path, body, { upsert: false, contentType: file.type || undefined })); }
   catch (e) { error = e; }
   if (error) {
     if (/Failed to fetch|NetworkError|network|load failed/i.test(String(error.message || error)))
