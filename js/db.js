@@ -113,8 +113,16 @@ const safeName = (n) => n.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/
 /** Upload a File. Public buckets return a public URL, the private bucket returns the object path. */
 export async function uploadFile(bucket, file, folder = '') {
   const path = `${folder ? folder + '/' : ''}${Date.now()}-${safeName(file.name)}`;
-  const { error } = await sb.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type || undefined });
-  if (error) throw error;
+  const MB = file.size / 1048576;
+  if (MB > 50) throw new Error(`ফাইলটি ${Math.ceil(MB)} MB — ৫০ MB-এর বেশি আপলোড করা যায় না। ফাইল ছোট (কমপ্রেস) করে আবার দিন।`);
+  let error;
+  try { ({ error } = await sb.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type || undefined })); }
+  catch (e) { error = e; }
+  if (error) {
+    if (/Failed to fetch|NetworkError|network|load failed/i.test(String(error.message || error)))
+      throw new Error(`ফাইল (${MB.toFixed(1)} MB) আপলোড মাঝপথে থেমে গেছে। নেট ধীর হলে বড় ফাইল আটকে যায় — ওয়াইফাইয়ে বা ফাইল ছোট করে আবার চেষ্টা করুন।`);
+    throw error;
+  }
   return bucket === 'private-files' ? path : sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 export async function signedUrl(path, secs = 3600, download) {
