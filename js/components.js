@@ -30,7 +30,7 @@ export const productCard = (p, owned) => html`<a class="card hover" href="#/stor
   <div class="thumb sq">${safeUrl(p.image_url) ? html`<img src="${safeUrl(p.image_url)}" alt="" loading="lazy">` : icon('store', 44)}
     <span class="badge">${PRODUCT_KINDS[p.kind] || p.kind}</span></div>
   <div class="item-body"><h3>${p.title}</h3>
-    <div class="row between"><span class="price">${money(p.price)}</span>${owned ? html`<span class="badge ok">কেনা হয়েছে</span>` : ''}</div></div></a>`;
+    <div class="row between"><span class="price">${money(p.price)}</span>${owned ? html`<span class="badge ok">কেনা হয়েছে</span>` : p.is_physical && p.stock != null && p.stock <= 0 ? html`<span class="badge err">স্টক শেষ</span>` : p.is_physical ? html`<span class="badge">📦 ছাপানো</span>` : ''}</div></div></a>`;
 
 export const teacherCard = (t) => html`<div class="card teacher-card hover">
   ${avatar(t.avatar_url, t.full_name, 'lg')}<h3>${t.full_name}</h3>
