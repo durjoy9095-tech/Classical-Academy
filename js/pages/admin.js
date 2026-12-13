@@ -1,7 +1,7 @@
 // Admin / teacher / moderator panel sections.
 import { html, put, icon, $, $$, errMsg, toast, must, money, bn, num, fmtDT, fmtDate, classLabel, groupLabel, ROLES, PRODUCT_KINDS, EXAM_KINDS, ORDER_STATUS, PAY_METHODS, CLASS_LABELS, GROUPS,
   empty, openModal, confirmBox, debounce, btnBusy, formObj, gradeOf, safeUrl, courseWindow } from '../lib.js';
-import { sb, state, uid, role, isAdminUp, getSetting, logActivity } from '../db.js';
+import { sb, state, uid, role, isAdminUp, getSetting, logActivity, searchProfiles } from '../db.js';
 import { navigate, ADMIN_NAV, canAdmin, navOk } from '../router.js';
 import { avatar, statusBadge } from '../components.js';
 import { crudPage, openForm, yesNo, pub, imgCell } from './admin-core.js';
@@ -57,16 +57,16 @@ export async function adminHome({ root }) {
 // ------------------------------------------------------------------ users
 sections.users = async ({ root }) => {
   let rows = [], filter = '';
-  const load = async () => { rows = must(await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(500)); };
+  const load = async () => { rows = await searchProfiles(filter, { limit: 100 }); };
   await load();
   const canChange = (u) => u.id !== uid() && (isSuper() || (['student', 'teacher', 'moderator'].includes(u.role)));
   const roleOpts = () => (isSuper() ? Object.keys(ROLES) : ['student', 'moderator', 'teacher']);
   put(root, html`<div class="toolbar"><h2>ব্যবহারকারী</h2><div class="search">${icon('search', 18)}<input id="q" placeholder="নাম, ইউজারনেম, ইমেইল, মোবাইল…"></div>
     <select id="rf" style="width:auto"><option value="">সব ভূমিকা</option>${Object.entries(ROLES).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div><div id="tbl"></div>`);
   const draw = () => {
-    const q = $('#q', root).value.trim().toLowerCase(), rf = $('#rf', root).value;
-    const list = rows.filter((u) => (!rf || u.role === rf) && (!q || [u.full_name, u.username, u.email, u.mobile].join(' ').toLowerCase().includes(q)));
-    put($('#tbl', root), list.length ? html`<p class="muted small">${bn(list.length)} জন</p><div class="table-wrap"><table><thead><tr><th></th><th>নাম</th><th>ইউজারনেম</th><th>ইমেইল / মোবাইল</th><th>শ্রেণি</th><th>ভূমিকা</th><th>যোগদান</th><th>কাজ</th></tr></thead><tbody>
+    const rf = $('#rf', root).value;
+    const list = rows.filter((u) => !rf || u.role === rf);
+    put($('#tbl', root), list.length ? html`<p class="muted small">${bn(list.length)} জন দেখানো হচ্ছে${rows.length >= 100 ? ' (সর্বোচ্চ ১০০ জন — আরও পেতে নাম, মোবাইল, ইমেইল বা ইউজারনেম লিখে খুঁজুন)' : ''}</p><div class="table-wrap"><table><thead><tr><th></th><th>নাম</th><th>ইউজারনেম</th><th>ইমেইল / মোবাইল</th><th>শ্রেণি</th><th>ভূমিকা</th><th>যোগদান</th><th>কাজ</th></tr></thead><tbody>
       ${list.map((u) => html`<tr><td>${avatar(u.avatar_url, u.full_name, 'sm')}</td><td><b>${u.full_name}</b></td><td>@${u.username || ''}</td><td>${u.email}<br><span class="muted small">${u.mobile || ''}</span></td>
         <td>${u.class_level ? classLabel(u.class_level) + (u.group_name ? ' · ' + groupLabel(u.group_name) : '') : '—'}</td>
         <td>${canChange(u) ? html`<select data-role="${u.id}" style="min-width:130px">${roleOpts().map((r) => html`<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLES[r]}</option>`)}</select>` : html`<span class="badge">${ROLES[u.role]}</span>`}</td>
@@ -97,7 +97,8 @@ sections.users = async ({ root }) => {
       if (error) return toast(errMsg(error), 'err'); u.mobile_verified = false; toast('যাচাই বাতিল হয়েছে।'); draw();
     }));
   };
-  $('#q', root).addEventListener('input', debounce(draw, 150)); $('#rf', root).addEventListener('change', draw);
+  const reload = async () => { filter = $('#q', root).value.trim(); try { rows = await searchProfiles(filter, { role: $('#rf', root).value || null, limit: 100 }); } catch (e) { return toast(errMsg(e), 'err'); } draw(); };
+  $('#q', root).addEventListener('input', debounce(reload, 300)); $('#rf', root).addEventListener('change', reload);
   draw();
 };
 // Admin confirms a student's number by hand (for students without Telegram). Saved in the audit log with the method and note.
@@ -174,6 +175,52 @@ sections.courses = async (ctx) => {
     validate: (p) => { if (p.start_date && p.end_date && p.end_date < p.start_date) throw new Error('শেষের তারিখ শুরুর তারিখের আগে হতে পারে না।'); },
     beforeSave: (p, row) => { if (!admin) { p.teacher_id = mt.id; delete p.featured; } return p; },
   })(ctx);
+};
+
+sections['revoke-access'] = async ({ root }) => {
+  let people = []; let cur = null;
+  put(root, html`<div class="toolbar"><h2>🛡 অ্যাক্সেস প্রত্যাহার</h2></div>
+    <p class="muted small">ভুল করে কাউকে কোর্স, বই বা ফাইল দিয়ে ফেললে এখান থেকে সেই শিক্ষার্থীর কাছ থেকে সব বা বাছাই করা অ্যাক্সেস সরিয়ে নিতে পারবেন। অর্ডারের রেকর্ড মোছে না, অবস্থা "প্রত্যাহার" হয়ে থাকে। সবার জন্য খোলা ফ্রি লাইব্রেরির বই এক জনের জন্য আলাদা করে বন্ধ করা যায় না।</p>
+    <div class="card pad"><div class="search">${icon('search', 18)}<input id="q" placeholder="নাম, মোবাইল, ইউজারনেম বা ইমেইল লিখুন…" autocomplete="off"></div><div id="res" class="mt"></div></div><div id="det" class="mt"></div>`);
+  let seq = 0;
+  const drawRes = async () => {
+    const q = $('#q', root).value.trim();
+    if (q.length < 2) return put($('#res', root), html`<p class="muted small">অন্তত ২টি অক্ষর বা অঙ্ক লিখুন — নাম, মোবাইল নম্বর (০১৭… বা +৮৮০১৭…), ইমেইল বা ইউজারনেম, যেকোনোটা দিয়ে খোঁজা যাবে।</p>`);
+    const my = ++seq; let list;
+    try { list = (await searchProfiles(q, { role: 'student', limit: 15 })); } catch (e) { return put($('#res', root), html`<p class="muted">${errMsg(e)}</p>`); }
+    if (my !== seq) return; people = list;
+    put($('#res', root), list.length ? html`<div class="list">${list.map((u) => html`<button class="li" data-u="${u.id}" style="width:100%;text-align:left"><div class="grow"><b>${u.full_name}</b> <span class="muted small">@${u.username || ''}</span><br><span class="muted small">${u.mobile || ''} · ${u.email}</span></div><span class="btn soft sm">দেখুন</span></button>`)}</div>` : html`<p class="muted">কাউকে পাওয়া যায়নি।</p>`);
+    $$('[data-u]', root).forEach((b) => b.addEventListener('click', () => show(people.find((x) => x.id === b.dataset.u))));
+  };
+  const act = async (u, kind, id, ask) => {
+    if (!(await confirmBox(ask, { yes: 'হ্যাঁ, সরান' }))) return;
+    const { data, error } = await sb.rpc('admin_revoke_access', { p_user: u.id, p_kind: kind, p_id: id || null, p_note: null });
+    if (error) return toast(errMsg(error), 'err');
+    toast(kind === 'all' ? `সরানো হয়েছে — কোর্স ${bn(data.enrollments)}, ট্রায়াল ${bn(data.trials)}, অর্ডার ${bn(data.orders)}${data.skipped_printed ? `। ছাপানো বইয়ের ${bn(data.skipped_printed)}টি অর্ডার বাদ রাখা হয়েছে` : ''}।` : 'অ্যাক্সেস সরানো হয়েছে।');
+    show(u);
+  };
+  const show = async (u) => {
+    cur = u;
+    const [en, tr, od] = await Promise.all([
+      sb.from('enrollments').select('id, created_at, course:courses(title)').eq('user_id', u.id).order('created_at', { ascending: false }),
+      sb.from('free_trials').select('id, expires_at, status, course:courses(title)').eq('user_id', u.id).eq('status', 'active'),
+      sb.from('orders').select('id, total, status, created_at, order_items(qty, product:products(title, is_physical))').eq('user_id', u.id).in('status', ['paid', 'processing', 'shipped', 'delivered']).order('created_at', { ascending: false }),
+    ]);
+    const E = must(en), T = must(tr), O = must(od);
+    const printed = (o) => o.order_items.some((i) => i.product?.is_physical);
+    put($('#det', root), html`<div class="card pad"><div class="row between wrap gap"><div><h3 style="margin:0">${u.full_name}</h3><span class="muted small">${u.mobile || ''} · ${u.email}</span></div>
+      ${E.length + T.length + O.length ? html`<button class="btn danger" id="all">⛔ সব অ্যাক্সেস সরিয়ে নিন</button>` : ''}</div>
+      <h4 class="mt">কোর্স ভর্তি (${bn(E.length)})</h4>${E.length ? html`<div class="list">${E.map((e) => html`<div class="li"><div class="grow"><b>${e.course?.title || 'কোর্স'}</b><br><span class="muted small">${fmtDate(e.created_at)}</span></div><button class="btn danger sm" data-en="${e.id}">সরান</button></div>`)}</div>` : html`<p class="muted small">কোনো কোর্সে ভর্তি নেই।</p>`}
+      <h4 class="mt">ফ্রি ট্রায়াল (${bn(T.length)})</h4>${T.length ? html`<div class="list">${T.map((t) => html`<div class="li"><div class="grow"><b>${t.course?.title || 'কোর্স'}</b><br><span class="muted small">মেয়াদ: ${fmtDT(t.expires_at)}</span></div><button class="btn danger sm" data-tr="${t.id}">সরান</button></div>`)}</div>` : html`<p class="muted small">চালু ট্রায়াল নেই।</p>`}
+      <h4 class="mt">কেনা / পাওয়া পণ্য ও ফাইল (${bn(O.length)})</h4>${O.length ? html`<div class="list">${O.map((o) => html`<div class="li"><div class="grow">${o.order_items.map((i) => html`<div><b>${i.product?.title}</b> × ${bn(i.qty)} ${i.product?.is_physical ? html`<span class="badge">ছাপানো</span>` : ''}</div>`)}
+        <span class="muted small">${fmtDate(o.created_at)} · ${Number(o.total) === 0 ? 'ফ্রি (বিনামূল্যে পাওয়া)' : money(o.total)} · ${ORDER_STATUS[o.status]}</span></div><button class="btn danger sm" data-od="${o.id}" data-p="${printed(o) ? 1 : ''}">সরান</button></div>`)}</div>` : html`<p class="muted small">কোনো পণ্য নেই।</p>`}</div>`);
+    $('#all', root)?.addEventListener('click', () => act(u, 'all', null, `${u.full_name}-এর কাছ থেকে ${bn(E.length)}টি কোর্স, ${bn(T.length)}টি ট্রায়াল এবং ${bn(O.length)}টি পণ্য/ফাইলের অ্যাক্সেস সরানো হবে। (ছাপানো বইয়ের অর্ডার বাদ থাকবে।) নিশ্চিত?`));
+    $$('[data-en]', root).forEach((b) => b.addEventListener('click', () => act(u, 'enrollment', b.dataset.en, 'এই কোর্সের ভর্তি সরিয়ে দেবেন?')));
+    $$('[data-tr]', root).forEach((b) => b.addEventListener('click', () => act(u, 'trial', b.dataset.tr, 'এই ফ্রি ট্রায়াল বন্ধ করবেন?')));
+    $$('[data-od]', root).forEach((b) => b.addEventListener('click', () => act(u, 'order', b.dataset.od, b.dataset.p ? 'এটি ছাপানো বইয়ের অর্ডার — প্রত্যাহার করলে ডেলিভারি তালিকা থেকেও বাদ যাবে। নিশ্চিত?' : 'এই অর্ডারের ফাইল/কোর্সের অ্যাক্সেস সরিয়ে দেবেন?')));
+    $('#det', root).scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
+  $('#q', root).addEventListener('input', debounce(drawRes, 300)); drawRes();
 };
 
 sections['completed-courses'] = async ({ root }) => {
