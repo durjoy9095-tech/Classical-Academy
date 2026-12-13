@@ -149,3 +149,16 @@ export async function toggleBookmark(type, id, on) {
     if (error) throw error;
   }
 }
+
+/** Server-side search of people (works however many users there are): name, username, email or mobile (017…, +88017…, Bangla digits all accepted). */
+export async function searchProfiles(q, { role = null, limit = 100 } = {}) {
+  let x = String(q || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[,()*%\\"'`;]/g, ' ').trim().replace(/\s+/g, ' ');
+  let query = sb.from('profiles').select('id,full_name,username,email,mobile,role,class_level,group_name,avatar_url,created_at,status,mobile_verified').order('created_at', { ascending: false }).limit(limit);
+  if (role) query = query.eq('role', role);
+  if (x) {
+    let ph = x.replace(/[\s-]/g, '').replace(/^\+/, '');
+    if (/^\d+$/.test(ph)) { if (/^8801\d{9}$/.test(ph)) ph = ph.slice(2); else if (/^1\d{9}$/.test(ph)) ph = '0' + ph; } else ph = x;
+    query = query.or(`full_name.ilike.%${x}%,username.ilike.%${x}%,email.ilike.%${x}%,mobile.ilike.%${ph}%`);
+  }
+  const { data, error } = await query; if (error) throw error; return data || [];
+}
