@@ -313,3 +313,4 @@ ol li{margin-bottom:.4rem}
 .reader-page{background:#fff;max-width:100%;height:auto;box-shadow:0 2px 12px rgba(0,0,0,.35);pointer-events:none}
 .reader-msg{color:#fff;padding:2rem;text-align:center}body.reading{overflow:hidden}
 @media print{.reader{display:none!important}body.reading *{visibility:hidden}}
+.reader-slot{background:#3a3a44;border-radius:6px;max-width:100%}.reader-slot .reader-page{box-shadow:none}
