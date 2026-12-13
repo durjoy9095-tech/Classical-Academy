@@ -15,3 +15,4 @@ export const ENABLE_GOOGLE = true;
 // Paste the Web "Client ID" from Google Cloud Console (it is public, NOT the Client Secret). Leave '' to keep the normal redirect login.
 // Also add your site address under "Authorized JavaScript origins" for that client.
 export const GOOGLE_CLIENT_ID = '737436073633-1i3gf895frl395c37jui75r1gdjs4urt.apps.googleusercontent.com';
+export const BOOK_PROXY_URL = 'https://book-proxy.durjoy9095.workers.dev';
