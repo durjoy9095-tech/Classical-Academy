@@ -1,9 +1,10 @@
 // Live class room: YouTube Live video (left) + live chat (right). Starts by itself at the scheduled time.
 // Teacher: gets a notification at class time → opens this page → pastes the YouTube live link → students' video starts.
 import { html, put, icon, $, $$, errMsg, toast, must, fmtDT, bn, safeUrl, ytEmbed, btnBusy, confirmBox, openModal } from '../lib.js';
-import { sb, uid, uploadFile } from '../db.js';
+import { sb, uid, uploadFile, state } from '../db.js';
 import { openReader, readFromStorage } from '../reader.js';
 import { backLink } from '../components.js';
+import { mountPlayer } from '../liveplayer.js';
 
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   const p = (n) => String(n).padStart(2, '0'); return bn(h ? `${p(h)}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`); };
@@ -14,23 +15,25 @@ export async function liveRoom({ root, params, stale }) {
   let me;
   try { me = must(await sb.rpc('live_enter', { p_lesson: id })); }
   catch (err) { return put(root, html`${backLink('/courses')}<div class="card pad center"><p class="muted">${errMsg(err)}</p></div>`); }
-  const getLesson = async () => must(await sb.from('lessons').select('*, course:courses(id,title)').eq('id', id).eq('kind', 'live').maybeSingle());
+  const getLesson = async () => must(await sb.from('lessons').select('*, course:courses(id,title,teacher_id)').eq('id', id).eq('kind', 'live').maybeSingle());
   let l = await getLesson();
   if (!l) return put(root, html`${backLink('/courses')}<div class="card pad center"><p class="muted">লাইভ ক্লাস পাওয়া যায়নি।</p></div>`);
   const host = !!me.host;
   const timers = []; let ch = null, rtOk = false, online = 0, msgs = [], reported = false, synced = false, tickN = 0;
-  const cleanup = () => { timers.forEach(clearInterval); timers.length = 0; try { if (ch) sb.removeChannel(ch); } catch { /* ignore */ } ch = null; };
+  const cleanup = () => { player?.destroy(); player = null; timers.forEach(clearInterval); timers.length = 0; try { if (ch) sb.removeChannel(ch); } catch { /* ignore */ } ch = null; };
   const every = (fn, ms) => timers.push(setInterval(() => { if (stale() || !$('#vbox')) return cleanup(); fn(); }, ms));
   const effState = () => (l.live_state === 'scheduled' && l.live_at && new Date(l.live_at) <= Date.now() ? 'live' : l.live_state);
   const keyOf = () => [effState(), l.video_url, l.recording_url, l.file_path].join('|');
-  let shown = '';
+  let shown = '', player = null;
+  const me2 = state.profile || {};
+  const markText = `${me2.full_name || ''} · ${me2.email || me2.mobile || me2.username || ''}`.replace(/^ · | · $/g, '').trim() || 'Classical Academy';
 
   put(root, html`
     ${backLink(host ? `/admin/lessons/${l.course_id}` : `/course/${l.course_id}`, 'কোর্সে ফিরুন')}
     <div id="banner"></div>
     <div class="row between wrap gap mb"><div><h2 style="margin:0">${l.title}</h2><p class="muted small" style="margin:.2rem 0 0">${l.course?.title || ''} · ${l.live_at ? fmtDT(l.live_at) : 'সময় শীঘ্রই জানানো হবে'}</p></div></div>
     <div class="lv-grid">
-      <div class="lv-main"><div id="vbox"></div><div id="vtools"></div><div id="slide"></div><div id="host"></div></div>
+      <div class="lv-main"><div id="vbox"></div><div id="vtools"></div><div id="tcard"></div><div id="slide"></div><div id="host"></div></div>
       <aside class="card lv-chat"><div class="lv-chat-head"><div><b>লাইভ চ্যাট</b> <span class="lv-chip" id="chip"></span><div class="small muted" id="cstat"></div></div></div>
         <div class="lv-msgs" id="msgs"></div>
         <form class="lv-send" id="cf"><input class="input" id="ci" maxlength="500" autocomplete="off" placeholder="আপনার প্রশ্ন বা মেসেজ লিখুন…"><button class="btn primary sm">পাঠান</button></form>
@@ -41,12 +44,15 @@ export async function liveRoom({ root, params, stale }) {
   function drawVideo() {
     const st = effState(), stream = ytEmbed(l.video_url), rec = ytEmbed(l.recording_url), recUrl = safeUrl(l.recording_url), streamUrl = safeUrl(l.video_url);
     let inner;
-    if (st === 'ended') inner = rec ? html`<iframe src="${rec}" title="রেকর্ডিং" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+    let playSrc = null, playLive = false;
+    if (st === 'ended') inner = rec ? (playSrc = rec, '')
       : html`<div class="lv-ph">${icon('video', 40)}<b>ক্লাস শেষ হয়েছে</b>${recUrl ? html`<a class="btn primary sm" target="_blank" rel="noopener" href="${recUrl}">রেকর্ডিং দেখুন</a>` : html`<span class="small">রেকর্ডিং যোগ হলে এখানে দেখা যাবে।</span>`}</div>`;
-    else if (st === 'live') inner = stream ? html`<span class="lv-badge">● Live</span><iframe id="yt" src="${stream}&autoplay=1" title="${l.title}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+    else if (st === 'live') inner = stream ? (playSrc = stream, playLive = true, '')
       : html`<div class="lv-ph">${icon('live', 40)}<b>${host ? 'আপনার ক্লাসের সময় হয়েছে' : 'শিক্ষক শীঘ্রই লাইভ শুরু করবেন'}</b><span class="small">${host ? 'নিচে ইউটিউব লাইভের লিংক বসান।' : 'পেজটি খোলা রাখুন — শুরু হলেই এখানে ভিডিও চালু হবে।'}</span>${streamUrl && !stream ? html`<a class="btn soft sm" target="_blank" rel="noopener" href="${streamUrl}">লিংক খুলুন</a>` : ''}</div>`;
     else inner = html`<div class="lv-ph">${icon('live', 40)}<b>ক্লাস শুরু হলে এখানে ভিডিও চালু হবে</b><span class="small">শুরু হতে বাকি: <b id="cd">${l.live_at ? clock(new Date(l.live_at) - Date.now()) : '—'}</b></span></div>`;
-    put($('#vbox'), html`<div class="lv-video">${inner}</div>`);
+    player?.destroy(); player = null;
+    put($('#vbox'), html`<div class="lv-video" id="lvv">${inner}</div>`);
+    if (playSrc) player = mountPlayer($('#lvv'), { src: playSrc, title: l.title, mark: markText, live: playLive, iframeId: playLive ? 'yt' : 'rec' });
     put($('#banner'), st === 'ended' ? html`<div class="lv-banner">${icon('check', 18)} এই লাইভ ক্লাস শেষ হয়েছে</div>` : '');
     put($('#vtools'), !host && st === 'live' ? html`<div class="row end mt"><button class="btn soft sm lv-rep" id="rep" ${reported ? 'disabled' : ''}>⚠ ভিডিও চালাতে সমস্যা? রিপোর্ট করুন</button></div>` : '');
     $('#rep')?.addEventListener('click', async (e) => {
@@ -55,6 +61,16 @@ export async function liveRoom({ root, params, stale }) {
       error ? toast(errMsg(error), 'err') : toast('রিপোর্ট পাঠানো হয়েছে, দেখা হচ্ছে।');
     });
     drawChatState();
+  }
+  // the class teacher (the lesson's own teacher, else the course's teacher)
+  async function drawTeacher() {
+    const tid = l.live_teacher || l.course?.teacher_id; const box = $('#tcard'); if (!box) return;
+    if (!tid) return put(box, '');
+    const { data: t } = await sb.from('teachers').select('full_name,avatar_url,subject,qualification,experience').eq('id', tid).maybeSingle();
+    if (!t) return put(box, '');
+    const line = [t.qualification, t.experience].filter(Boolean).join(' · ');
+    put(box, html`<div class="card pad mt lv-teacher">${t.avatar_url ? html`<img class="lv-tav" src="${t.avatar_url}" alt="${t.full_name}" loading="lazy">` : html`<span class="lv-tav ph">${(t.full_name || '?').slice(0, 1)}</span>`}
+      <div><div class="small muted lv-kicker">শিক্ষক</div><b class="lv-tname">${t.full_name}</b>${t.subject ? html`<div class="small">${t.subject}</div>` : ''}${line ? html`<div class="small muted">${line}</div>` : ''}</div></div>`);
   }
   // class slide: the teacher uploads a PDF here; everyone in the class can read it next to the video (in-app reader — watermarked, no download)
   function drawSlide() {
@@ -160,7 +176,7 @@ export async function liveRoom({ root, params, stale }) {
     l = next; const k = keyOf();
     if (force || k !== shown) { shown = k; drawVideo(); drawSlide(); drawHost(); }
   }
-  drawVideo(); drawSlide(); drawHost(); shown = keyOf(); await fetchMsgs();
+  drawVideo(); drawTeacher(); drawSlide(); drawHost(); shown = keyOf(); await fetchMsgs();
   every(async () => {                                       // 1-second tick: countdown, then start the class on time
     const cd = $('#cd'); if (cd && l.live_at) {
       const left = new Date(l.live_at) - Date.now(); cd.textContent = clock(left);
@@ -170,4 +186,4 @@ export async function liveRoom({ root, params, stale }) {
   every(() => { refresh(false); }, 8000);
   every(() => { tickN += 1; if (!rtOk || tickN % 4 === 0) fetchMsgs(); }, 5000);
   every(async () => { if (!host && effState() === 'live' && l.video_url && !document.hidden) { const { data } = await sb.rpc('live_ping', { p_lesson: id }); if (data === false) refresh(true); } }, 30000);
-}
+                             }
