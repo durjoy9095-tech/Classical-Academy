@@ -33,6 +33,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_MESSAGE = 2000;      // characters per student message
 const MAX_HISTORY = 14;        // previous messages sent to the AI as conversation memory
 const MAX_IMAGE_B64 = 2_800_000; // ≈2 MB photo after the browser has shrunk it
+const MAX_IMAGES = 4;           // photos per question
+const MAX_IMAGES_TOTAL_B64 = 7_000_000; // all photos of one question together
 const MAX_OUTPUT = 2048;       // tokens per answer
 const GROUPS = { science: "বিজ্ঞান", humanities: "মানবিক", business: "ব্যবসায় শিক্ষা" };
 
@@ -101,7 +103,7 @@ function buildSystem({ name, cl, group, level, tool }) {
 }
 
 // merge consecutive same-role turns and make sure the list starts with a user turn (Gemini requirement)
-function toContents(history, image) {
+function toContents(history, images) {
   const out = [];
   for (const m of history) {
     const role = m.role === "assistant" ? "model" : "user";
@@ -109,8 +111,8 @@ function toContents(history, image) {
     if (out.length && out[out.length - 1].role === role) out[out.length - 1].parts[0].text += "\n\n" + m.content;
     else out.push({ role, parts: [{ text: m.content }] });
   }
-  // a photo (question / diagram / handwritten work) goes with the newest student turn only
-  if (image && out.length && out[out.length - 1].role === "user") out[out.length - 1].parts.push({ inlineData: { mimeType: image.mime, data: image.data } });
+  // photos (question / diagram / handwritten work, up to MAX_IMAGES) go with the newest student turn only
+  if (images && images.length && out.length && out[out.length - 1].role === "user") for (const image of images) out[out.length - 1].parts.push({ inlineData: { mimeType: image.mime, data: image.data } });
   return out;
 }
 
@@ -170,15 +172,20 @@ Deno.serve(async (req) => {
   const regenerate = body.regenerate === true;
   let message = String(body.message ?? "").trim().slice(0, MAX_MESSAGE);
   const convId = UUID.test(String(body.conversation_id || "")) ? body.conversation_id : null;
-  let image = null;
-  if (body.image && typeof body.image === "object") {
-    const mime = String(body.image.mime || ""), data = String(body.image.data || "");
+  // photos: `images` (list, up to MAX_IMAGES) — a single `image` (older app versions) still works
+  const rawImgs = Array.isArray(body.images) ? body.images : (body.image && typeof body.image === "object" ? [body.image] : []);
+  const images = [];
+  if (rawImgs.length > MAX_IMAGES) return json({ error: "একসাথে সর্বোচ্চ " + MAX_IMAGES + "টি ছবি দেওয়া যাবে।" }, 400);
+  let imgTotal = 0;
+  for (const im of rawImgs) {
+    const mime = String(im?.mime || ""), data = String(im?.data || "");
     if (!["image/jpeg", "image/png", "image/webp"].includes(mime) || !data || data.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(data)) {
       return json({ error: "ছবিটি ব্যবহার করা যায়নি। জেপিজি/পিএনজি ছবি (২ এমবির কম) দিন।" }, 400);
     }
-    image = { mime, data };
+    imgTotal += data.length; images.push({ mime, data });
   }
-  const hasImage = !!image;
+  if (imgTotal > MAX_IMAGES_TOTAL_B64) return json({ error: "ছবিগুলো মিলিয়ে অনেক বড়। কম ছবি বা ছোট ছবি দিন।" }, 400);
+  const hasImage = images.length > 0;
   if (!regenerate && !message && !hasImage) return json({ error: "empty" }, 400);
   if (regenerate && !convId) return json({ error: "bad request" }, 400);
 
@@ -222,7 +229,7 @@ Deno.serve(async (req) => {
   // ---- 7. save the question (and create the chat on first message)
   if (!regenerate && hasImage) {
     // the photo itself is not stored (privacy + space); the chat keeps a marker so history stays readable
-    message = (message || "এই ছবির প্রশ্ন/সমস্যাটি সমাধান করো।") + "\n\n📷 (ছবি সংযুক্ত)";
+    message = (message || (images.length > 1 ? "এই ছবিগুলোর প্রশ্ন/সমস্যা সমাধান করো।" : "এই ছবির প্রশ্ন/সমস্যাটি সমাধান করো।")) + "\n\n📷 (" + (images.length > 1 ? String(images.length).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) + "টি ছবি" : "ছবি") + " সংযুক্ত)";
   }
   if (!conv) {
     const title = message.replace(/\s+/g, " ").slice(0, 60) || "নতুন চ্যাট";
@@ -240,7 +247,7 @@ Deno.serve(async (req) => {
 
   // ---- 8. ask the AI (streaming)
   let res;
-  try { res = await callGemini(key, model, system, toContents(hist, image)); }
+  try { res = await callGemini(key, model, system, toContents(hist, images)); }
   catch { await refund(); return json({ error: "AI_UNAVAILABLE", conversation_id: conv.id }, 502); }
   if (!res.ok || !res.body) {
     await refund();
